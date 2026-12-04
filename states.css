@@ -396,3 +396,82 @@ body{background:radial-gradient(ellipse at 82% 13%,#15588c 0,transparent 37%),ra
   .theme-song-reveal.rank-1 .story-content{top:44%}
   .theme-artist.rank-3 .artist-portrait{height:56%}
 }
+
+/* Keep the Genshin face for a few hero moments; let dense cards breathe. */
+:root{--display:"Space Grotesk",Arial,sans-serif}
+.story-brand-name,.story-title,.story-number,.story-rank-row>b,.artist-reveal-rank,.song-reveal-rank,.song-reveal-stat,.repeat-play-count,.cover-year,.cover-title,.final-heading h2{font-family:"Space Grotesk",Arial,sans-serif}
+.theme-cover .cover-year,.theme-minutes .story-number,.theme-song-reveal.rank-1 .story-title,.theme-artist.rank-1 .story-title{font-family:"Genshin Impact","Cinzel Decorative",Georgia,serif}
+.theme-cover .cover-year{font-style:normal;letter-spacing:-.08em;text-shadow:0 4px 0 #083657,0 0 32px #b9f7ff99}
+.theme-cover .cover-title,.theme-final .final-heading h2,.theme-months .story-title,.theme-song-intro .story-title,.theme-artist-intro .story-title{font-family:"Cormorant Garamond","Cinzel Decorative",Georgia,serif;font-style:italic;font-weight:600;letter-spacing:-.015em}
+.theme-song-list .story-title,.theme-artist-list .story-title{font-family:"Cinzel Decorative",Georgia,serif;font-size:clamp(28px,4.2vh,43px);line-height:1.05;letter-spacing:-.025em;text-shadow:0 2px 0 #ffffffa6,0 5px 18px #3183a333}
+.theme-song-reveal .story-title,.theme-artist .story-title,.theme-repeat-track .story-title,.theme-repeat-artist .story-title{text-shadow:0 2px 16px #04152b99,0 0 1px currentColor}
+.theme-song-reveal .song-reveal-rank,.theme-artist .artist-reveal-rank{text-shadow:0 3px 0 #041329,0 8px 26px #020d20b8,0 0 24px #79eaff55}
+.theme-song-reveal .song-reveal-stat,.theme-artist .artist-minutes-big{text-shadow:0 2px 12px #04152b8a,0 0 22px #77e7f155}
+.theme-months .month-story-row b,.theme-song-list .story-rank-row span,.theme-artist-list .story-rank-row span{text-shadow:0 1px 0 #fff8}
+
+/* Readable ranking lists: maintain a compact rhythm without microtype. */
+.theme-song-list .story-long-list,.theme-artist-list .story-long-list{gap:5px;max-height:100%;padding:2px 5px 2px 1px;scrollbar-color:#17678688 transparent}
+.theme-song-list .story-long-list .story-rank-row,.theme-artist-list .story-long-list .story-rank-row{grid-template-columns:27px minmax(0,1fr) auto;gap:7px;align-items:start;padding:5px 0 6px;border-bottom:1px solid #17456555}
+.theme-song-list .story-long-list .story-rank-row b,.theme-artist-list .story-long-list .story-rank-row b{font:700 clamp(14px,1.8vh,18px)/1 "Genshin Impact","Cinzel Decorative",serif;color:#1686a6}
+.theme-song-list .story-long-list .story-rank-row span{font-size:clamp(11px,1.4vh,14px);line-height:1.18;font-weight:700;white-space:normal;overflow-wrap:anywhere}
+.theme-song-list .story-long-list .story-rank-row span small{display:inline-block;margin-top:3px;font-size:clamp(9px,1.05vh,11px);line-height:1.1;font-weight:500;opacity:.85}
+.theme-song-list .story-long-list .story-rank-row>small,.theme-artist-list .story-long-list .story-rank-row>small{font-size:clamp(10px,1.2vh,12px);line-height:1.2;white-space:nowrap;font-weight:700;color:#0a5575}
+.theme-artist-list .story-long-list .story-rank-row span{font-size:clamp(12px,1.5vh,15px);line-height:1.18;font-weight:700;white-space:normal;overflow-wrap:anywhere}
+.theme-artist-list .story-long-list .story-rank-row{padding:6px 0 7px}
+.theme-months .month-story-list{max-height:65%;gap:2px;overflow-y:auto;scrollbar-width:thin;scrollbar-color:#277b9a77 transparent}
+.theme-months .month-story-row{grid-template-columns:67px 10px minmax(0,1fr);gap:9px;padding:7px 0;min-height:30px}
+.theme-months .month-story-row small{font-size:clamp(10px,1.2vh,12px)}
+.theme-months .month-story-row i{width:9px;height:9px;box-shadow:0 0 12px #26a9c888}
+.theme-months .month-story-row b{font-size:clamp(12px,1.5vh,15px);white-space:normal;line-height:1.15;overflow-wrap:anywhere}
+.theme-server-listeners .server-user-row{padding:9px 10px;gap:9px}
+.theme-server-listeners .server-user-name{font-size:13px}
+.theme-server-listeners .server-user-name small{font-size:10px}
+.theme-server-listeners .server-user-row>b{font-size:13px}
+.theme-final .final-summary{gap:8px}
+.theme-final .final-heading h2{font-size:clamp(31px,4.6vh,46px);line-height:.98;margin-top:5px;text-shadow:0 2px 18px #68d7ec32}
+.theme-final .final-heading>span{font-size:10px;letter-spacing:.1em}
+.theme-final .final-minutes{padding:7px 0}
+.theme-final .final-minutes b{font-size:clamp(34px,5.3vh,50px);text-shadow:0 0 24px #63dff133}
+.theme-final .final-minutes span{font-size:12px}
+.theme-final .final-facts{font-size:9px}
+.theme-final .final-facts b{font-size:14px}
+.theme-final .final-columns{gap:13px}
+.theme-final .final-columns section>h3{font-size:10px;letter-spacing:.1em;margin:4px 0 7px}
+.theme-final .final-row{grid-template-columns:22px minmax(0,1fr) auto;gap:5px;padding:7px 0;min-height:43px}
+.theme-final .final-row>b{font-size:10px}
+.theme-final .final-row>span{font-size:clamp(10px,1.35vh,13px);line-height:1.18;-webkit-line-clamp:3}
+.theme-final .final-row>span small{font-size:clamp(9px,1.05vh,10px);line-height:1.15;margin-top:3px}
+.theme-final .final-row>small{font-size:clamp(8px,.95vh,10px)}
+.theme-final .download-all-button{font-size:10px;padding:10px 13px}
+.story-card.active .theme-final .final-heading h2,.story-card.active.theme-final .final-heading h2{animation:royal-title-in .85s cubic-bezier(.16,1,.3,1) both}
+@keyframes royal-title-in{0%{opacity:0;transform:translateY(18px);filter:blur(7px);text-shadow:0 0 0 transparent}100%{opacity:1;transform:translateY(0);filter:blur(0);text-shadow:0 2px 18px #68d7ec32}}
+@media(max-width:700px){
+  .theme-song-list .story-long-list .story-rank-row,.theme-artist-list .story-long-list .story-rank-row{grid-template-columns:24px minmax(0,1fr) auto;gap:5px}
+  .theme-song-list .story-long-list .story-rank-row span{font-size:12px}
+  .theme-artist-list .story-long-list .story-rank-row span{font-size:13px}
+  .theme-final .final-columns{gap:8px}
+  .theme-final .final-row{grid-template-columns:19px minmax(0,1fr) auto;gap:4px}
+}
+
+/* Opening cover: a midnight-blue Snezhnaya title card. */
+.theme-cover{--card-bg:radial-gradient(ellipse at 77% 67%,#32c3df35 0,transparent 39%),radial-gradient(ellipse at 20% 12%,#2c69a54d 0,transparent 44%),linear-gradient(148deg,#07142e 0%,#0d2b52 48%,#07152f 100%);color:#eefaff}
+.theme-cover::after{background:linear-gradient(180deg,#020b1a38 0%,transparent 25%,#04112618 67%,#020b1a70 100%)}
+.theme-cover .story-content{top:16%;bottom:10%;justify-content:space-between}
+.theme-cover .cover-year{color:#a8f3fb;font-family:"Genshin Impact","Cinzel Decorative",Georgia,serif;font-size:clamp(92px,18vh,166px);line-height:.82;letter-spacing:-.09em;text-shadow:0 3px 0 #125171,0 8px 0 #041226,0 0 32px #54e5ff9c,0 0 72px #2ba5df55;filter:drop-shadow(0 12px 18px #020a1c88)}
+.theme-cover .cover-title{width:90%;max-width:90%;font-family:"Cormorant Garamond","Cinzel Decorative",Georgia,serif;font-style:italic;font-weight:600;font-size:clamp(36px,5.8vh,61px);line-height:.96;letter-spacing:-.025em;color:#f3fbff;text-shadow:0 2px 14px #020b1cbd,0 0 28px #58dff02b}
+.theme-cover .cover-title span{color:#91edf6;text-shadow:0 2px 12px #042540,0 0 25px #44d6f299}
+.theme-cover .cover-stats{position:relative;z-index:1;width:92%;gap:10px;padding:12px 14px;border-top:1px solid #c8f7ff55;border-bottom:1px solid #c8f7ff28;background:linear-gradient(90deg,#07162dd1,#0a2746a3 62%,#07162d75);backdrop-filter:blur(5px);box-shadow:0 10px 30px #020a1c40}
+.theme-cover .cover-stats>div{min-width:0}
+.theme-cover .cover-stats b{font:600 clamp(17px,2.8vh,27px)/1.05 "Genshin Impact","Cinzel Decorative",Georgia,serif;color:#f3fcff;text-shadow:0 0 16px #67dff25c;white-space:nowrap}
+.theme-cover .cover-stats span{display:block;margin-top:5px;color:#9bdde9;font-size:8px;letter-spacing:.13em}
+.theme-cover .story-orbit{right:-18%;bottom:8%;width:83%;border-width:18px;border-color:#54d9eb90;opacity:.43;filter:drop-shadow(0 0 24px #20b4d755)}
+.theme-cover .story-orbit::after{inset:13%;border-color:#ddfbffb5;border-width:2px;box-shadow:0 0 28px #65e5f788}
+.theme-cover .story-brand-name{color:#f0fbff;text-shadow:0 1px 8px #020a1c}
+.theme-cover .story-index{color:#b8f5ff}
+.theme-artist .artist-minutes-big{font-size:clamp(19px,2.9vh,25px);margin-bottom:6px}
+.theme-artist .artist-facts{gap:7px 10px;margin-top:7px}
+.theme-artist .artist-facts div{font-size:9px;line-height:1.2;letter-spacing:.04em}
+.theme-artist .artist-facts b{font-size:clamp(12px,1.4vh,14px);line-height:1.2;margin-top:2px}
+.identity-badge{gap:7px}
+.identity-badge b{font-size:10px;line-height:1.15}
+.identity-avatar{width:21px;height:21px;flex-basis:21px}

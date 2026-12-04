@@ -392,11 +392,14 @@
     const introTrackImage = firstSong ? trackArtwork(firstSong) : "";
     push("cover", "Your year in color", firstSong?.uri,
       `<div class="story-content"><div class="cover-year anim-in">${escapeHtml(yearText)}</div><h2 class="cover-title anim-in anim-delay-1">Your sound,<br><span>in full color.</span></h2><div class="cover-stats anim-in anim-delay-2"><div><b>${fmtListenTime(stats.totalMinutes)}</b><span>listening</span></div><div><b>${stats.uniqueTracks.toLocaleString()}</b><span>tracks</span></div><div><b>${stats.uniqueArtists.toLocaleString()}</b><span>artists</span></div></div></div><div class="story-orbit"></div>`);
-    push("minutes", "Time in music", topSong?.uri,
+    // The opening chapter is one listening moment: keep the same track alive
+    // across cover, minutes, and first-track slides rather than restarting it.
+    push("minutes", "Time in music", firstSong?.uri,
       `<div class="story-blob" style="--blob:#c7b9ff"></div><div class="story-content"><p class="story-copy anim-in">You spent</p><div class="story-number anim-in anim-delay-1">${escapeHtml(fmtListenTime(stats.totalMinutes))}</div><h2 class="story-title anim-in anim-delay-2">with your<br><em>soundtrack.</em></h2><p class="story-copy anim-in anim-delay-3">${fmtMinutes(stats.totalMinutes,1)} known minutes across ${stats.rows.length.toLocaleString()} plays.</p><p class="story-small anim-in anim-delay-4">${stats.durationKnown.toLocaleString()} plays include recorded listening time. Plays without duration still count in the rest of your story.</p></div><div class="story-orbit"></div>`);
     push("first", "The first track", firstSong?.uri,
       `<div class="story-blob" style="--blob:#ffcb35"></div>${introTrackImage ? `<img class="track-cover anim-in" src="${escapeHtml(introTrackImage)}" alt="Track cover">` : ""}<div class="story-content"><p class="story-copy anim-in">First song in this chapter</p><h2 class="story-title anim-in anim-delay-1">${escapeHtml(firstSong?.title || "No dated track found")}</h2><p class="story-copy anim-in anim-delay-2">${escapeHtml(firstSong?.artist || "")}</p><p class="story-small anim-in anim-delay-3">${firstSong?.first ? `First played ${escapeHtml(fmtDate(firstSong.first))} · ${firstSong.plays} plays in this period.` : "This archive has no usable play dates."}</p></div>`);
-    push("song-intro", "Your top five songs", topSong?.uri,
+    const firstRevealSong = stats.songs[Math.min(5, stats.songs.length) - 1] || topSong;
+    push("song-intro", "Your top five songs", firstRevealSong?.uri,
       `<div class="song-reveal-disc"></div><div class="story-content"><p class="story-copy anim-in">Your top five songs</p><h2 class="story-title anim-in anim-delay-1">Five tracks.<br><em>One soundtrack.</em></h2><p class="story-copy anim-in anim-delay-2">Ranked by play count. Let’s count them down.</p></div>`);
     for (let rank = Math.min(5, stats.songs.length); rank >= 1; rank--) {
       const song = stats.songs[rank - 1], peak = peakSongDay(song), cover = trackArtwork(song);
@@ -404,7 +407,10 @@
         `<div class="song-reveal-disc"></div>${cover ? `<img class="track-cover anim-in" src="${escapeHtml(cover)}" alt="Track cover">` : ""}<div class="song-reveal-rank anim-in">NO. ${String(rank).padStart(2,"0")}</div><div class="story-content"><h2 class="story-title${titleSizeClass(song.title)} anim-in anim-delay-1" title="${escapeHtml(song.title)}">${escapeHtml(displayTitle(song.title,126))}</h2><p class="story-copy anim-in anim-delay-2">${escapeHtml(displayTitle(song.artist,58))}</p><div class="song-reveal-stat anim-in anim-delay-3">${song.plays.toLocaleString()} <small>plays</small></div><div class="song-details anim-in anim-delay-4"><div class="song-detail"><b>${fmtMinutes(song.minutes,1)}</b>minutes listened</div><div class="song-detail"><b>${escapeHtml(song.first ? fmtDate(song.first) : "—")}</b>first played</div><div class="song-detail"><b>${escapeHtml(peak ? fmtDate(peak.date) : "—")}</b>peak day${peak ? ` · ${peak.count}×` : ""}</div></div></div>`, rank);
     }
     const songRows = stats.songs.slice(0,15).map((song,index) => `<div class="story-rank-row anim-in"><b>${String(index+1).padStart(2,"0")}</b><span title="${escapeHtml(song.title)}">${escapeHtml(displayTitle(song.title,66))}<br><small>${escapeHtml(song.artist)}</small></span><small>${song.plays}×</small></div>`).join("");
-    push("song-list", "Top songs · 1–15", topSong?.uri,
+    // This list gets its own soundtrack when a sixth track exists. With five
+    // or fewer songs, reuse #1 so playback continues from the previous reveal.
+    const topSixSong = stats.songs[5] || topSong;
+    push("song-list", "Top songs · 1–15", topSixSong?.uri,
       `<div class="story-content"><p class="story-copy anim-in">Ranked by play count</p><h2 class="story-title anim-in anim-delay-1">Top songs<br><em>1–15.</em></h2><div class="story-long-list">${songRows || `<p class="story-small">No tracks found in this period.</p>`}</div></div>`);
     push("artist-intro", "Your top five artists", topArtists[0] ? artistTrack(topArtists[0])?.uri : topSong?.uri,
       `<div class="artist-intro-art"><span>05</span><span>04</span><span>03</span><span>02</span><span>01</span></div><div class="story-content"><h2 class="story-title anim-in">You listened to<br><em>${stats.uniqueArtists.toLocaleString()} artists.</em></h2><p class="artist-intro-line anim-in anim-delay-1">Here are your <strong>top five.</strong></p></div>`);
@@ -486,7 +492,7 @@
       loadStoryPortraits();
       loadIdentityImages();
     });
-    if (state.soundtrackEnabled) playCurrentStoryTrack(true);
+    if (state.soundtrackEnabled) playCurrentStoryTrack();
   }
   function trackArtwork(track) {
     if (track?.artwork) return track.artwork;
@@ -514,7 +520,7 @@
       el("story-current").textContent = String(target+1).padStart(2,"0");
       el("story-caption").textContent = state.stories[target]?.title || "Your listening story";
       if (changed) animateCurrentStory();
-      if (changed && state.soundtrackEnabled) playCurrentStoryTrack(true);
+      if (changed && state.soundtrackEnabled) playCurrentStoryTrack();
     };
     if (changed && state.viewerOpen && document.startViewTransition) {
       try { document.startViewTransition(update).finished.catch(() => {}); }
