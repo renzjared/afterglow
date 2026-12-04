@@ -4,9 +4,9 @@ This directory is a self-contained static site package for GitHub Pages. It cont
 
 ## Deploy from this workspace
 
-The deployable mirror is `dev/MusicBot-master/docs/afterglow/`. The workflow at `dev/MusicBot-master/.github/workflows/deploy-afterglow-pages.yml` publishes that folder as the root of the repository's Pages site when it is pushed to `main` (or run manually from Actions). In the GitHub repository settings, set **Pages → Build and deployment → Source** to **GitHub Actions**. Once the workflow succeeds, the expected address is:
+This repository is the deployable Afterglow site. Its GitHub Pages deployment serves the repository root. In the GitHub repository settings, set **Pages → Build and deployment → Source** to **Deploy from a branch** with the `main` branch and `/(root)` folder (or keep the repository's configured deployment workflow). The public address is:
 
-`https://renzjared.github.io/renz-bot/`
+`https://renzjared.github.io/afterglow/`
 
 The Open Graph and Twitter preview tags use that address and `og-image.png`. If the repository owner/name changes, update the canonical, `og:url`, `og:image`, and `twitter:image` values in `index.html`, plus `PAGES_URL` in the bot command.
 
@@ -20,4 +20,4 @@ There is no login. Anyone who can reach the published site can fetch the entire 
 
 - 4,325 imported play records.
 - 5 servers and 15 requester profiles have at least 3 unique tracks in this snapshot.
-- The owner command `owner afterglow` uses the same local snapshot and threshold. It previews target counts and the message first; it sends only after the owner presses **Send announcement**.
+- The owner command `owner afterglow` uses the same local snapshot and threshold. It previews target counts and the message first; it sends only after the owner presses **Send announcement**. Broadcast messages link to this Pages address and include `og-image.png` as an image embed.
