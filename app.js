@@ -7,14 +7,15 @@
     events: [], source: "legacy",
     server: params.get("server") || "", user: params.get("member") ? "" : (params.get("user") || ""),
     listenerUser: params.get("member") || params.get("user") || "",
-    ownerMode: params.get("owner") === "1", profileChoices: [], profileSelected: "",
+    sharedView: params.get("shared") === "1", ownerMode: params.get("owner") === "1" && params.get("shared") !== "1", profileChoices: [], profileSelected: "",
     serverName: params.get("serverName") || params.get("server_name") || "",
     serverIcon: params.get("serverIcon") || params.get("server_icon") || "",
     userName: params.get("userName") || params.get("username") || "",
     userAvatar: params.get("userAvatar") || params.get("avatar") || "",
     requestedPeriod: params.get("period") || "", period: "all", loaded: false,
     invalidRows: 0, knownDurationCount: 0, lastStats: null, stories: [], currentStory: 0, viewerOpen: false,
-    soundtrackEnabled: false, soundtrackMuted: false, lastSoundtrackUri: "", serverMetadata: {}, userMetadata: {},
+    soundtrackEnabled: false, soundtrackMuted: false, lastSoundtrackUri: "", youtubePlayer: null,
+    youtubePlayerReady: false, youtubePlayerLoading: false, youtubeRequest: null, serverMetadata: {}, userMetadata: {},
     trackGenreMetadata: new Map(), soundcloudWidget: null
   };
   try { state.serverMetadata = JSON.parse(localStorage.getItem("afterglow-server-metadata-v1") || "{}"); } catch { state.serverMetadata = {}; }
@@ -185,6 +186,48 @@
     if (state.period !== "all") next.searchParams.set("period", state.period);
     history.replaceState(null, "", next);
   }
+  function sharedViewUrl() {
+    const next = new URL(window.location.href);
+    for (const key of ["owner", "shared", "server", "user", "member", "period", "source", "serverName", "server_name", "serverIcon", "server_icon", "userName", "username", "userAvatar", "avatar"])
+      next.searchParams.delete(key);
+    if (state.server) {
+      next.searchParams.set("server", state.server);
+      const serverName = state.serverName || state.serverMetadata[state.server]?.name || commonValue(state.lastStats?.rows || [], "guildName");
+      if (serverName) next.searchParams.set("serverName", serverName);
+    }
+    if (state.user) {
+      next.searchParams.set("user", state.user);
+      const userName = state.userName || state.userMetadata[state.user]?.name || commonValue(state.lastStats?.rows || [], "userName");
+      if (userName) next.searchParams.set("userName", userName);
+    }
+    if (state.period !== "all") next.searchParams.set("period", state.period);
+    next.searchParams.set("shared", "1");
+    return next.href;
+  }
+  function sharedProfileDescription() {
+    const rows = state.lastStats?.rows || [];
+    if (state.user) {
+      const name = state.userName || state.userMetadata[state.user]?.name || commonValue(rows, "userName") || "this listener";
+      const server = state.server ? (state.serverName || state.serverMetadata[state.server]?.name || commonValue(rows, "guildName")) : "";
+      return `You are viewing ${name}’s ${server ? `listening story in ${server}` : "personal listening story"}.`;
+    }
+    if (state.server) {
+      const name = state.serverName || state.serverMetadata[state.server]?.name || commonValue(rows, "guildName") || "this server";
+      return `You are viewing ${name}’s listening story.`;
+    }
+    return "You are viewing this global listening story.";
+  }
+  async function shareCurrentView() {
+    const url = sharedViewUrl();
+    const title = "Afterglow · a listening story";
+    const text = sharedProfileDescription();
+    if (navigator.share) {
+      try { await navigator.share({ title, text, url }); setStatus("Shared listening story."); return; }
+      catch (error) { if (error?.name === "AbortError") return; }
+    }
+    try { await navigator.clipboard.writeText(url); setStatus("Shared view link copied. Recipients will open this read-only profile."); }
+    catch { setStatus(`Copy this shared view link: ${url}`); }
+  }
   function setStatus(message) { el("scope-line").textContent = message; }
 
   function filteredRows() {
@@ -203,7 +246,7 @@
     });
   }
   function summarize(rows) {
-    const songs = new Map(), artists = new Map(), dayParts = new Map([
+    const songs = new Map(), artists = new Map(), listeningDays = new Map(), dayParts = new Map([
       ["Late night", 0], ["Morning", 0], ["Afternoon", 0], ["Evening", 0]
     ]), months = new Map(), genres = new Map();
     let totalMinutes = 0, durationKnown = 0, first = null, genreCoverageMinutes = 0, genreCoveragePlays = 0;
@@ -236,6 +279,14 @@
         if (!track.first || row.date < track.first) track.first = row.date;
         const day = `${row.date.getFullYear()}-${String(row.date.getMonth() + 1).padStart(2, "0")}-${String(row.date.getDate()).padStart(2, "0")}`;
         track.days.set(day, (track.days.get(day) || 0) + 1);
+        const listeningDay = listeningDays.get(day) || { day, minutes: 0, plays: 0, tracks: new Map() };
+        listeningDay.plays++;
+        if (row.minutes !== null) listeningDay.minutes += row.minutes;
+        const dayTrack = listeningDay.tracks.get(songKey) || { title: row.title, artist: row.artist, minutes: 0, plays: 0, uri: row.uri, artwork: row.artwork };
+        dayTrack.plays++;
+        if (row.minutes !== null) dayTrack.minutes += row.minutes;
+        listeningDay.tracks.set(songKey, dayTrack);
+        listeningDays.set(day, listeningDay);
         if (!artist.first || row.date < artist.first) artist.first = row.date;
         artist.days.add(day);
         const month = day.slice(0, 7);
@@ -267,7 +318,7 @@
     const artistValues = [...artists.values()].map(item => ({ ...item, streak: maxStreak(item.days), peakMonth: [...item.months.entries()].sort((a,b) => b[1].minutes - a[1].minutes || b[1].plays - a[1].plays)[0] || null }));
     return {
       rows, songs: [...songs.values()].sort(songCompare), artists: artistValues.sort(artistCompare), totalMinutes,
-      uniqueTracks: songs.size, uniqueArtists: artists.size, durationKnown, first, dayParts, months,
+      uniqueTracks: songs.size, uniqueArtists: artists.size, durationKnown, first, dayParts, listeningDays, months,
       genres: [...genres.values()].map(genre => ({ ...genre, uniqueTracks: genre.tracks.size }))
         .sort((a,b) => b.minutes - a.minutes || b.plays - a.plays || a.name.localeCompare(b.name)),
       genreCoverageMinutes, genreCoveragePlays
@@ -338,6 +389,8 @@
     el("dashboard").classList.remove("no-matches");
     el("no-results").hidden = true;
     setStatus(`${rows.length.toLocaleString()} plays · ${scopeDescription()}${state.invalidRows ? ` · ${state.invalidRows} unreadable rows skipped` : ""}`);
+    el("shared-view-note").hidden = !state.sharedView;
+    if (state.sharedView) el("shared-view-note").textContent = sharedProfileDescription();
     renderStories(stats);
   }
   function scopeDescription() {
@@ -382,6 +435,7 @@
     const topSong = stats.songs[0];
     const firstSong = [...stats.songs].filter(song => song.first).sort((a,b) => a.first - b.first)[0] || topSong;
     const topArtists = stats.artists.slice(0,5);
+    const revealSongs = [...stats.songs].sort((a,b) => b.minutes - a.minutes || b.plays - a.plays || a.title.localeCompare(b.title));
     const periodName = periodText(state.period);
     const yearText = state.period.startsWith("year:") ? state.period.slice(5)
       : state.period.startsWith("month:") ? state.period.slice(6,10) : periodName;
@@ -398,13 +452,13 @@
       `<div class="story-blob" style="--blob:#c7b9ff"></div><div class="story-content"><p class="story-copy anim-in">You spent</p><div class="story-number anim-in anim-delay-1">${escapeHtml(fmtListenTime(stats.totalMinutes))}</div><h2 class="story-title anim-in anim-delay-2">with your<br><em>soundtrack.</em></h2><p class="story-copy anim-in anim-delay-3">${fmtMinutes(stats.totalMinutes,1)} known minutes across ${stats.rows.length.toLocaleString()} plays.</p><p class="story-small anim-in anim-delay-4">${stats.durationKnown.toLocaleString()} plays include recorded listening time. Plays without duration still count in the rest of your story.</p></div><div class="story-orbit"></div>`);
     push("first", "The first track", firstSong?.uri,
       `<div class="story-blob" style="--blob:#ffcb35"></div>${introTrackImage ? `<img class="track-cover anim-in" src="${escapeHtml(introTrackImage)}" alt="Track cover">` : ""}<div class="story-content"><p class="story-copy anim-in">First song in this chapter</p><h2 class="story-title anim-in anim-delay-1">${escapeHtml(firstSong?.title || "No dated track found")}</h2><p class="story-copy anim-in anim-delay-2">${escapeHtml(firstSong?.artist || "")}</p><p class="story-small anim-in anim-delay-3">${firstSong?.first ? `First played ${escapeHtml(fmtDate(firstSong.first))} · ${firstSong.plays} plays in this period.` : "This archive has no usable play dates."}</p></div>`);
-    const firstRevealSong = stats.songs[Math.min(5, stats.songs.length) - 1] || topSong;
+    const firstRevealSong = revealSongs[Math.min(5, revealSongs.length) - 1] || topSong;
     push("song-intro", "Your top five songs", firstRevealSong?.uri,
-      `<div class="song-reveal-disc"></div><div class="story-content"><p class="story-copy anim-in">Your top five songs</p><h2 class="story-title anim-in anim-delay-1">Five tracks.<br><em>One soundtrack.</em></h2><p class="story-copy anim-in anim-delay-2">Ranked by play count. Let’s count them down.</p></div>`);
-    for (let rank = Math.min(5, stats.songs.length); rank >= 1; rank--) {
-      const song = stats.songs[rank - 1], peak = peakSongDay(song), cover = trackArtwork(song);
+      `<div class="song-reveal-disc"></div><div class="story-content"><p class="story-copy anim-in">Your top five songs</p><h2 class="story-title anim-in anim-delay-1">Five tracks.<br><em>One soundtrack.</em></h2><p class="story-copy anim-in anim-delay-2">Ranked by minutes listened. Let’s count them down.</p></div>`);
+    for (let rank = Math.min(5, revealSongs.length); rank >= 1; rank--) {
+      const song = revealSongs[rank - 1], peak = peakSongDay(song), cover = trackArtwork(song);
       push("song-reveal", song.title, song.uri,
-        `<div class="song-reveal-disc"></div>${cover ? `<img class="track-cover anim-in" src="${escapeHtml(cover)}" alt="Track cover">` : ""}<div class="song-reveal-rank anim-in">NO. ${String(rank).padStart(2,"0")}</div><div class="story-content"><h2 class="story-title${titleSizeClass(song.title)} anim-in anim-delay-1" title="${escapeHtml(song.title)}">${escapeHtml(displayTitle(song.title,126))}</h2><p class="story-copy anim-in anim-delay-2">${escapeHtml(displayTitle(song.artist,58))}</p><div class="song-reveal-stat anim-in anim-delay-3">${song.plays.toLocaleString()} <small>plays</small></div><div class="song-details anim-in anim-delay-4"><div class="song-detail"><b>${fmtMinutes(song.minutes,1)}</b>minutes listened</div><div class="song-detail"><b>${escapeHtml(song.first ? fmtDate(song.first) : "—")}</b>first played</div><div class="song-detail"><b>${escapeHtml(peak ? fmtDate(peak.date) : "—")}</b>peak day${peak ? ` · ${peak.count}×` : ""}</div></div></div>`, rank);
+        `<div class="song-reveal-disc"></div>${cover ? `<img class="track-cover anim-in" src="${escapeHtml(cover)}" alt="Track cover">` : ""}<div class="song-reveal-rank anim-in">NO. ${String(rank).padStart(2,"0")}</div><div class="story-content"><h2 class="story-title${titleSizeClass(song.title)} anim-in anim-delay-1" title="${escapeHtml(song.title)}">${escapeHtml(displayTitle(song.title,126))}</h2><p class="story-copy anim-in anim-delay-2">${escapeHtml(displayTitle(song.artist,58))}</p><div class="song-reveal-stat anim-in anim-delay-3">${fmtMinutes(song.minutes,1)} <small>minutes</small></div><div class="song-details anim-in anim-delay-4"><div class="song-detail"><b>${song.plays.toLocaleString()}</b>plays</div><div class="song-detail"><b>${escapeHtml(song.first ? fmtDate(song.first) : "—")}</b>first played</div><div class="song-detail"><b>${escapeHtml(peak ? fmtDate(peak.date) : "—")}</b>peak day${peak ? ` · ${peak.count}×` : ""}</div></div></div>`, rank);
     }
     const songRows = stats.songs.slice(0,15).map((song,index) => `<div class="story-rank-row anim-in"><b>${String(index+1).padStart(2,"0")}</b><span title="${escapeHtml(song.title)}">${escapeHtml(displayTitle(song.title,66))}<br><small>${escapeHtml(song.artist)}</small></span><small>${song.plays}×</small></div>`).join("");
     // This list gets its own soundtrack when a sixth track exists. With five
@@ -412,7 +466,8 @@
     const topSixSong = stats.songs[5] || topSong;
     push("song-list", "Top songs · 1–15", topSixSong?.uri,
       `<div class="story-content"><p class="story-copy anim-in">Ranked by play count</p><h2 class="story-title anim-in anim-delay-1">Top songs<br><em>1–15.</em></h2><div class="story-long-list">${songRows || `<p class="story-small">No tracks found in this period.</p>`}</div></div>`);
-    push("artist-intro", "Your top five artists", topArtists[0] ? artistTrack(topArtists[0])?.uri : topSong?.uri,
+    const firstArtistReveal = topArtists[topArtists.length - 1];
+    push("artist-intro", "Your top five artists", firstArtistReveal ? artistTrack(firstArtistReveal)?.uri : topSong?.uri,
       `<div class="artist-intro-art"><span>05</span><span>04</span><span>03</span><span>02</span><span>01</span></div><div class="story-content"><h2 class="story-title anim-in">You listened to<br><em>${stats.uniqueArtists.toLocaleString()} artists.</em></h2><p class="artist-intro-line anim-in anim-delay-1">Here are your <strong>top five.</strong></p></div>`);
     for (let rank = topArtists.length; rank >= 1; rank--) {
       const artist = topArtists[rank - 1];
@@ -453,6 +508,16 @@
     const dayRows = [...stats.dayParts.entries()].map(([name,value]) => `<div class="day-story-row"><span>${name}</span><div class="day-story-track"><span style="width:${(value/dayTotal*100).toFixed(1)}%"></span></div><b>${Math.round(value/dayTotal*100)}%</b></div>`).join("");
     push("day", "Audio day", topSong?.uri,
       `<div class="story-content"><p class="story-copy anim-in">Your listening has a clock.</p><h2 class="story-title anim-in anim-delay-1">A day in<br><em>your sound.</em></h2><div class="day-story-chart anim-in anim-delay-2">${dayRows}</div><p class="story-small anim-in anim-delay-3">The hour you press play most says a little something.</p></div><div class="story-blob" style="--blob:#f2f4db;top:68%;right:-44%;width:80%"></div>`);
+    const peakListeningDay = [...stats.listeningDays.values()].filter(day => day.minutes > 0)
+      .sort((a,b) => b.minutes - a.minutes || b.plays - a.plays || a.day.localeCompare(b.day))[0];
+    if (peakListeningDay) {
+      const peakDate = new Date(`${peakListeningDay.day}T00:00:00`);
+      const peakTracks = [...peakListeningDay.tracks.values()].sort((a,b) => b.minutes - a.minutes || b.plays - a.plays || a.title.localeCompare(b.title)).slice(0,3);
+      const peakTrackRows = peakTracks.map((track,index) => `<div class="peak-day-track anim-in anim-delay-${index+1}"><b>${String(index+1).padStart(2,"0")}</b><span>${escapeHtml(track.title)}<small>${escapeHtml(track.artist)} · ${track.plays} play${track.plays === 1 ? "" : "s"}</small></span><strong>${fmtMinutes(track.minutes,1)}m</strong></div>`).join("");
+      const peakDayUri = peakTracks[0]?.uri || topSong?.uri;
+      push("peak-day", "Your biggest listening day", peakDayUri,
+        `<div class="peak-day-orbit"></div><div class="story-content"><p class="peak-day-kicker anim-in">One day rose above the rest...</p><h2 class="story-title anim-in anim-delay-1">Your peak<br><em>listening day.</em></h2><div class="peak-day-date anim-in anim-delay-2">${escapeHtml(fmtDate(peakDate))}</div><div class="peak-day-summary anim-in anim-delay-3"><div class="peak-day-total"><b>${fmtMinutes(peakListeningDay.minutes,1)}</b><span>minutes listened</span></div><p class="peak-day-count">${peakListeningDay.plays.toLocaleString()} plays across ${peakListeningDay.tracks.size.toLocaleString()} unique songs</p></div><div class="peak-day-tracks"><p class="story-copy anim-in">Your top tracks that day</p>${peakTrackRows}</div></div>`);
+    }
     if (stats.genres.length) {
       const genreRows = stats.genres.slice(0,5).map((genre,index) =>
         `<div class="story-rank-row anim-in anim-delay-${Math.min(index,4)}"><b>${String(index+1).padStart(2,"0")}</b><span>${escapeHtml(genre.name)}<small>${genre.plays.toLocaleString()} tagged plays · ${genre.uniqueTracks.toLocaleString()} tracks</small></span><small>${fmtMinutes(genre.minutes)}m</small></div>`).join("");
@@ -475,7 +540,11 @@
         : `<div class="final-row final-row-empty" ${index || stats.songs.length ? "aria-hidden=\"true\"" : ""}><b></b><span>${!index && !stats.songs.length ? "No tracks in this period." : ""}</span><small></small></div>`;
     }).join("");
     push("final", "Your complete listening story", topSong?.uri,
-      `<div class="final-summary"><div class="final-heading anim-in"><span>${escapeHtml(periodName.toUpperCase())} · YOUR LISTENING</span><h2>Your sound,<br><em>all together.</em></h2></div><div class="final-minutes anim-in anim-delay-1"><b>${escapeHtml(fmtListenTime(stats.totalMinutes))}</b><span>minutes listened</span></div><div class="final-facts anim-in anim-delay-2"><span><b>${stats.uniqueTracks.toLocaleString()}</b> tracks</span><span><b>${stats.uniqueArtists.toLocaleString()}</b> artists</span></div><div class="final-columns"><section><h3 class="anim-in anim-delay-2">TOP ARTISTS</h3>${finalArtistRows}</section><section><h3 class="anim-in anim-delay-3">TOP TRACKS</h3>${finalSongRows}</section></div><button class="download-all-button anim-in anim-delay-4" type="button" data-download-all>Download all cards · PNG pack ↓</button></div>`);
+      `<div class="final-summary"><div class="final-heading anim-in"><span>${escapeHtml(periodName.toUpperCase())} · YOUR LISTENING</span><h2>Your sound,<br><em>all together.</em></h2></div><div class="final-minutes anim-in anim-delay-1"><b>${escapeHtml(fmtListenTime(stats.totalMinutes))}</b><span>minutes listened</span></div><div class="final-facts anim-in anim-delay-2"><span><b>${stats.uniqueTracks.toLocaleString()}</b> tracks</span><span><b>${stats.uniqueArtists.toLocaleString()}</b> artists</span></div><div class="final-columns"><section><h3 class="anim-in anim-delay-2">TOP ARTISTS</h3>${finalArtistRows}</section><section><h3 class="anim-in anim-delay-3">TOP TRACKS</h3>${finalSongRows}</section></div><button class="closing-action closing-share anim-in anim-delay-4" type="button" data-share-story>Share ↗</button></div>`);
+    const canSwitchProfile = !state.sharedView && state.profileChoices.length > 1;
+    const profileSwitchHint = state.sharedView ? "Profile switching is disabled for shared links." : "No other profiles are available in this view.";
+    push("closing", "That’s all, folks!", topSong?.uri,
+      `<div class="closing-ornament" aria-hidden="true"><span></span><i>✦</i><span></span></div><div class="closing-content"><p class="closing-kicker anim-in">AFTERGLOW · ${escapeHtml(periodName.toUpperCase())}</p><h2 class="closing-title anim-in anim-delay-1">That’s all,<br><em>folks!</em></h2><div class="closing-actions anim-in anim-delay-2"><button class="closing-action closing-primary" type="button" data-replay-story>Replay story</button><button class="closing-action" type="button" data-view-profile title="${canSwitchProfile ? "Choose from this profile's user and server list." : escapeHtml(profileSwitchHint)}" ${canSwitchProfile ? "" : "disabled"}>View as another profile</button><button class="closing-action" type="button" data-download-all>Download all cards</button><button class="closing-action" type="button" data-share-story>Share story ↗</button><button class="closing-action closing-exit" type="button" data-exit-viewer>Exit viewer</button></div></div>`);
     state.stories = stories;
     state.currentStory = Math.min(state.currentStory, stories.length - 1);
     const badge = identityBadge(stats);
@@ -520,12 +589,18 @@
       el("story-current").textContent = String(target+1).padStart(2,"0");
       el("story-caption").textContent = state.stories[target]?.title || "Your listening story";
       if (changed) animateCurrentStory();
-      if (changed && state.soundtrackEnabled) playCurrentStoryTrack();
     };
     if (changed && state.viewerOpen && document.startViewTransition) {
       try { document.startViewTransition(update).finished.catch(() => {}); }
       catch { update(); }
     } else update();
+    // Keep media playback in the navigation event's call stack. Running it
+    // inside the View Transition update callback can lose the user's gesture
+    // activation and cause YouTube autoplay to be blocked.
+    if (changed && state.soundtrackEnabled) {
+      state.currentStory = target;
+      playCurrentStoryTrack();
+    }
   }
   function animateCurrentStory() {
     const active = el("story-track").children[state.currentStory];
@@ -591,7 +666,106 @@
     } catch { /* Not a URL */ }
     return "";
   }
+  let youtubeApiPromise;
+  function ensureYouTubeApi() {
+    if (window.YT?.Player) return Promise.resolve(window.YT);
+    if (youtubeApiPromise) return youtubeApiPromise;
+    youtubeApiPromise = new Promise((resolve, reject) => {
+      const previousReady = window.onYouTubeIframeAPIReady;
+      const ready = () => {
+        try { previousReady?.(); } catch { /* Preserve any host-page callback. */ }
+        if (window.YT?.Player) resolve(window.YT);
+        else reject(new Error("YouTube player API did not initialize"));
+      };
+      window.onYouTubeIframeAPIReady = ready;
+      const script = document.createElement("script");
+      script.src = "https://www.youtube.com/iframe_api";
+      script.async = true;
+      script.onload = () => { if (window.YT?.Player) resolve(window.YT); };
+      script.onerror = () => { youtubeApiPromise = null; reject(new Error("Could not load YouTube player API")); };
+      document.head.append(script);
+    });
+    return youtubeApiPromise;
+  }
+  function applyYouTubeVolume(player = state.youtubePlayer) {
+    if (!player) return;
+    player.setVolume(state.soundtrackMuted ? 0 : 100);
+    if (state.soundtrackMuted) player.mute(); else player.unMute();
+  }
+  function destroyYouTubePlayer() {
+    try { state.youtubePlayer?.destroy(); } catch { /* The iframe may already be unloading. */ }
+    state.youtubePlayer = null;
+    state.youtubePlayerReady = false;
+    state.youtubePlayerLoading = false;
+    state.youtubeRequest = null;
+  }
+  function requestYouTubeTrack(videoId, startSeconds, uri) {
+    state.youtubeRequest = { videoId, startSeconds, uri };
+    if (state.youtubePlayerReady && state.youtubePlayer) {
+      const request = state.youtubeRequest;
+      state.youtubePlayer.loadVideoById({ videoId: request.videoId, startSeconds: request.startSeconds });
+      applyYouTubeVolume();
+      return;
+    }
+    if (state.youtubePlayerLoading) return;
+
+    // Insert the autoplay iframe synchronously while the launch/slide control's
+    // user activation is still live. Waiting for the IFrame API first means
+    // creating it after a network round trip, which browsers commonly block.
+    state.youtubePlayerLoading = true;
+    const initial = state.youtubeRequest;
+    const iframe = document.createElement("iframe");
+    iframe.id = "afterglow-youtube-player";
+    iframe.width = "200"; iframe.height = "200";
+    iframe.title = "Story soundtrack";
+    iframe.allow = "autoplay; encrypted-media; picture-in-picture";
+    iframe.referrerPolicy = "strict-origin-when-cross-origin";
+    iframe.src = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(initial.videoId)}?autoplay=1&controls=0&playsinline=1&rel=0&start=${initial.startSeconds}&mute=${state.soundtrackMuted ? 1 : 0}&enablejsapi=1&origin=${encodeURIComponent(window.location.origin)}`;
+    const playerElement = el("sound-player");
+    playerElement.innerHTML = "";
+    playerElement.append(iframe);
+    ensureYouTubeApi().then(api => {
+      if (!state.soundtrackEnabled || !state.youtubeRequest || !iframe.isConnected) {
+        state.youtubePlayerLoading = false;
+        return;
+      }
+      state.youtubePlayer = new api.Player(iframe, {
+        events: {
+          onReady: event => {
+            state.youtubePlayer = event.target;
+            state.youtubePlayerReady = true;
+            state.youtubePlayerLoading = false;
+            applyYouTubeVolume(event.target);
+            const latest = state.youtubeRequest;
+            if (!state.soundtrackEnabled || !latest) { destroyYouTubePlayer(); return; }
+            if (latest.videoId !== initial.videoId || latest.startSeconds !== initial.startSeconds)
+              event.target.loadVideoById({ videoId: latest.videoId, startSeconds: latest.startSeconds });
+          },
+          onAutoplayBlocked: () => {
+            const currentRequest = state.youtubeRequest;
+            if (currentRequest && state.stories[state.currentStory]?.trackUri === currentRequest.uri)
+              state.lastSoundtrackUri = "";
+            el("sound-status").textContent = "Your browser blocked autoplay; changing slides will retry the soundtrack";
+          },
+          onStateChange: event => {
+            if (event.data === api.PlayerState.PLAYING)
+              el("sound-status").textContent = "Now playing this slide's track";
+          },
+          onError: event => {
+            el("sound-status").textContent = `YouTube preview unavailable for this track (${event.data})`;
+          }
+        }
+      });
+    }).catch(error => {
+      state.youtubePlayerLoading = false;
+      state.youtubePlayerReady = false;
+      state.youtubePlayer = null;
+      if (state.stories[state.currentStory]?.trackUri === uri) state.lastSoundtrackUri = "";
+      el("sound-status").textContent = `${error.message}; open the track directly if needed`;
+    });
+  }
   function stopStoryTrack() {
+    destroyYouTubePlayer();
     el("sound-player").innerHTML = "";
     el("sound-dock").hidden = true;
     el("sound-dock").classList.remove("sound-youtube");
@@ -616,7 +790,9 @@
     const uri = state.stories[state.currentStory]?.trackUri || "";
     const story = state.stories[state.currentStory];
     if (!uri) {
+      destroyYouTubePlayer();
       el("sound-player").innerHTML = "";
+      el("sound-dock").classList.remove("sound-youtube");
       el("sound-status").textContent = "No track is linked to this slide";
       el("sound-dock").hidden = false;
       state.lastSoundtrackUri = "";
@@ -624,9 +800,9 @@
     }
     if (!force && uri === state.lastSoundtrackUri) return;
     state.lastSoundtrackUri = uri;
-    const player = el("sound-player"); player.innerHTML = "";
+    state.soundcloudWidget = null;
+    const player = el("sound-player");
     el("sound-dock").hidden = false;
-    el("sound-dock").classList.remove("sound-youtube");
     const youtubeId = parseYouTubeId(uri);
     if (youtubeId) {
       el("sound-dock").classList.add("sound-youtube");
@@ -635,11 +811,13 @@
         ? Math.floor(Math.min(durationSeconds - 15, durationSeconds * (0.20 + Math.random() * 0.05)))
         : 10;
       el("sound-status").textContent = `YouTube preview · starts near ${startSeconds}s`;
-      const iframe = document.createElement("iframe");
-      iframe.title = "Story soundtrack"; iframe.allow = "autoplay; encrypted-media; picture-in-picture"; iframe.referrerPolicy = "strict-origin-when-cross-origin";
-      iframe.src = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(youtubeId)}?autoplay=1&controls=0&playsinline=1&rel=0&start=${startSeconds}&mute=${state.soundtrackMuted ? 1 : 0}&enablejsapi=1&origin=${encodeURIComponent(window.location.origin)}`;
-      player.append(iframe); player.className = "sound-player"; return;
+      player.className = "sound-player";
+      requestYouTubeTrack(youtubeId, startSeconds, uri);
+      return;
     }
+    destroyYouTubePlayer();
+    player.innerHTML = "";
+    el("sound-dock").classList.remove("sound-youtube");
     const soundcloud = /soundcloud\.com\//i.test(uri);
     if (soundcloud) {
       el("sound-status").textContent = "SoundCloud preview · choosing a later moment…";
@@ -687,6 +865,7 @@
       button.title = muted ? "Unmute soundtrack" : "Mute soundtrack";
     }
     el("sound-player").querySelectorAll("audio").forEach(audio => { audio.muted = muted; });
+    if (state.youtubePlayerReady) applyYouTubeVolume();
     state.soundcloudWidget?.setVolume(muted ? 0 : 100);
     const youtube = el("sound-player").querySelector('iframe[src*="youtube"]');
     if (youtube?.contentWindow) {
@@ -1115,7 +1294,7 @@
       if (embedded) clone.setAttribute("src", embedded);
       else clone.style.setProperty("visibility", "hidden", "important");
     }
-    if (source.matches?.("[data-toggle-mute], [data-save-story], [data-download-all]"))
+    if (source.matches?.("[data-toggle-mute], [data-save-story], [data-download-all], [data-share-story], [data-replay-story], [data-view-profile], [data-exit-viewer]"))
       clone.style.setProperty("visibility", "hidden", "important");
     if (source instanceof HTMLButtonElement) clone.disabled = true;
     return clone;
@@ -1310,6 +1489,7 @@
   }
   function renderProfileOptions() {
     const picker = el("profile-picker"), current = el("profile-current"), options = el("profile-options");
+    if (state.sharedView) { picker.hidden = true; state.profileChoices = []; return; }
     let profiles, selectedValue;
     if (state.ownerMode) {
       const servers = new Map(), users = new Map();
@@ -1433,6 +1613,21 @@
   document.addEventListener("click", event => {
     const mute = event.target.closest("[data-toggle-mute]");
     if (mute) setSoundtrackMuted(!state.soundtrackMuted);
+    const replay = event.target.closest("[data-replay-story]");
+    if (replay) { goToStory(0); return; }
+    const switchProfile = event.target.closest("[data-view-profile]");
+    if (switchProfile) {
+      if (switchProfile.disabled || el("profile-picker").hidden) return;
+      closeStoryViewer();
+      el("profile-options").hidden = false;
+      el("profile-current").setAttribute("aria-expanded", "true");
+      el("profile-current").focus();
+      return;
+    }
+    const shareStory = event.target.closest("[data-share-story]");
+    if (shareStory) { shareCurrentView(); return; }
+    const exitViewer = event.target.closest("[data-exit-viewer]");
+    if (exitViewer) { closeStoryViewer(); return; }
     const saveCard = event.target.closest("[data-save-story]");
     if (saveCard) downloadStoryCard(Number(saveCard.dataset.saveStory));
     const saveAll = event.target.closest("[data-download-all]");
@@ -1457,6 +1652,8 @@
     touchStart = null;
     if (Math.abs(dy) > 52 && Math.abs(dy) > Math.abs(dx) * 1.15)
       goToStory(state.currentStory + (dy < 0 ? 1 : -1));
+    else if (Math.abs(dx) > 52)
+      setCurrentStory(nearestStoryIndex());
   }, { passive: true });
   function closeStoryViewer() {
     const dashboard = el("dashboard");
@@ -1505,11 +1702,7 @@
     if (event.key === "ArrowRight") goToStory(state.currentStory + 1);
     else if (event.key === "ArrowLeft") goToStory(state.currentStory - 1);
   });
-  el("share-button").addEventListener("click", async () => {
-    updateUrl();
-    try { await navigator.clipboard.writeText(window.location.href); setStatus("View URL copied. Anyone with the URL and access to the data endpoint can open this filtered summary."); }
-    catch { setStatus(`Copy this URL to share the view: ${window.location.href}`); }
-  });
+  el("share-button").addEventListener("click", shareCurrentView);
 
   if (state.server || state.user) setStatus(`Preparing ${scopeDescription()}…`);
   if (!params.getAll("data").length) loadDefaultArchive(state.source);

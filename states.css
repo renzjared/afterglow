@@ -355,6 +355,48 @@ body{background:radial-gradient(ellipse at 82% 13%,#15588c 0,transparent 37%),ra
 .theme-final .final-row>b{color:#8feefa}
 .theme-final .download-all-button{background:#b9f5fa;color:#081832}
 
+/* A focused daily highlight: peak minutes first, with the day's top tracks beneath. */
+.theme-peak-day{--card-bg:radial-gradient(ellipse at 78% 22%,#43d4e951,transparent 37%),linear-gradient(155deg,#08172f,#12446d 58%,#087c91);color:#effaff}
+.theme-peak-day::after{background:linear-gradient(180deg,#06152b18 10%,#06152b48 45%,#06152be8 100%)}
+.theme-peak-day .story-content{top:13%;bottom:11%;gap:5px;justify-content:flex-start}
+.theme-peak-day .story-title{font-size:clamp(33px,5vh,54px);line-height:1.12;margin-bottom:3px;padding-bottom:.12em;overflow:visible}
+.theme-peak-day .story-title em{color:#8ceefa}
+.peak-day-orbit{position:absolute;z-index:0;right:-27%;top:9%;width:88%;aspect-ratio:1;border:1px solid #a8f5ff88;border-radius:50%;box-shadow:0 0 0 12px #7ae7f31b,0 0 0 38px #7ae7f311,0 0 55px #60dff255;animation:peak-orbit 24s linear infinite}
+@keyframes peak-orbit{to{transform:rotate(360deg)}}
+.peak-day-kicker{font-size:clamp(13px,1.8vh,16px);font-weight:700;letter-spacing:.015em;margin:0 0 18px}
+.peak-day-date{max-width:100%;font:clamp(32px,5vw,58px)/.96 "Genshin Impact","Cinzel Decorative",Georgia,serif;letter-spacing:-.035em;overflow-wrap:anywhere;text-shadow:0 3px 0 #082a4b,0 8px 28px #03152a9c,0 0 24px #69e4f455}
+.peak-day-summary{margin-top:clamp(20px,4vh,40px)}
+.peak-day-total{display:flex;align-items:baseline;gap:10px;margin-top:4px;padding-bottom:8px;border-bottom:1px solid #bcefff6c}
+.peak-day-total b{font:clamp(32px,5.8vh,54px)/.95 var(--display);color:#9af1fa;text-shadow:0 3px 20px #35cde866}
+.peak-day-total span{font-size:11px;font-weight:700}
+.peak-day-count{font-size:12px;font-weight:700;margin:7px 0 0}
+.peak-day-tracks{display:grid;gap:0;min-height:0;margin-top:clamp(20px,4vh,38px)}
+.peak-day-tracks>.story-copy{font-size:10px;text-transform:uppercase;letter-spacing:.08em;margin:0 0 3px;color:#a9eff7}
+.peak-day-track{display:grid;grid-template-columns:24px minmax(0,1fr) auto;align-items:center;gap:8px;min-height:48px;padding:7px 0;border-top:1px solid #bcefff52}
+.peak-day-track>b{font:700 15px var(--display);color:#8ceefa}
+.peak-day-track>span{min-width:0;font-size:12px;line-height:1.15;font-weight:700;overflow-wrap:anywhere;word-break:normal}
+.peak-day-track>span small{display:block;margin-top:3px;font-size:9px;font-weight:500;opacity:.82}
+.peak-day-track>strong{font:700 12px var(--mono);white-space:nowrap;color:#d7fbff}
+
+.shared-view-note{margin:-7px 0 16px;padding:9px 13px;border-left:2px solid #77e8f2;color:#d6f7ff;background:linear-gradient(90deg,#0d2e4c88,transparent);font:600 11px "Space Grotesk",Arial,sans-serif}
+.shared-view-note[hidden]{display:none}
+.theme-closing{--card-bg:radial-gradient(ellipse at 50% 100%,#17688a9c,transparent 47%),linear-gradient(150deg,#081630,#103b69 58%,#092242);color:#effaff}
+.theme-closing::after{background:linear-gradient(180deg,#06142b22,#06142b10 45%,#06142b80)}
+.closing-content{position:absolute;z-index:3;inset:17% 8% 10%;display:flex;flex-direction:column;justify-content:center;align-items:flex-start}
+.closing-kicker{font:700 9px "Space Grotesk",Arial,sans-serif;letter-spacing:.16em;color:#a7eaf3;margin:0 0 12px}
+.closing-title{font:clamp(43px,7vh,76px)/.98 "Cinzel Decorative",Georgia,serif;letter-spacing:-.035em;margin:0 0 28px;text-shadow:0 3px 0 #082346,0 10px 30px #020d20a6,0 0 28px #72e5f344}
+.closing-title em{font-style:normal;color:#a9f3fb}
+.closing-actions{display:grid;grid-template-columns:1fr 1fr;gap:9px;width:100%;margin-top:8px}
+.closing-action{min-height:43px;padding:10px 12px;border:1px solid #b8eff57c;border-radius:7px;background:#071a34a8;color:#effaff;text-align:center;font:700 10px "Space Grotesk",Arial,sans-serif;letter-spacing:.035em;cursor:pointer;transition:transform .18s,background .18s,border-color .18s}
+.closing-action:hover:not(:disabled){transform:translateY(-2px);background:#164d75;border-color:#d5fbff}
+.closing-action:disabled{opacity:.42;cursor:not-allowed}
+.closing-primary{background:#b8eff5;color:#09213c;border-color:#d9fbff}
+.closing-exit{grid-column:1/-1;background:transparent;color:#c6e8f2}
+.theme-final .closing-share{align-self:flex-start;background:#0a2342;color:#d8f8fb;border:1px solid #0a2342}
+.closing-ornament{position:absolute;z-index:1;top:31%;right:-8%;width:88%;display:flex;align-items:center;gap:14px;transform:rotate(-12deg);opacity:.35;pointer-events:none}
+.closing-ornament span{height:1px;flex:1;background:linear-gradient(90deg,transparent,#a9f2fa)}
+.closing-ornament i{font:34px "Cinzel Decorative",Georgia,serif;color:#c8f6fb;font-style:normal;text-shadow:0 0 25px #68dcec}
+
 /* Each countdown card has its own composition and shade, while keeping one visual family. */
 .theme-song-reveal.rank-5{--card-bg:linear-gradient(150deg,#24476e,#286c88 58%,#102449)}
 .theme-song-reveal.rank-5 .track-cover{width:44%;right:9%;top:11%;transform:rotate(-7deg);border:1px solid #d4faffaa}
