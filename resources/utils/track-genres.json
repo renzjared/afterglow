@@ -1,0 +1,92 @@
+{
+  "schemaVersion": 1,
+  "provider": "TheAudioDB track genres",
+  "generatedAt": "2026-12-04T12:14:27Z",
+  "trackMatchPolicy": "Exact normalized recording title and artist credit; uncertain matches require review.",
+  "tracks": [
+    {
+      "artist": "Ado",
+      "title": "【Ado】ビバリウム (Vivarium)",
+      "genres": [],
+      "source": "TheAudioDB",
+      "matchLevel": "track",
+      "confidence": "unmatched",
+      "recordingId": "",
+      "status": "unmatched",
+      "videoIds": [
+        "YvYii6dluM8"
+      ],
+      "candidates": []
+    },
+    {
+      "artist": "HipopMedia",
+      "title": "slayr - Half Blood (BloodLuxe) [전곡해석]",
+      "genres": [],
+      "source": "TheAudioDB",
+      "matchLevel": "track",
+      "confidence": "unmatched",
+      "recordingId": "",
+      "status": "unmatched",
+      "videoIds": [
+        "wPrrCVHYSP4"
+      ],
+      "candidates": []
+    },
+    {
+      "artist": "JustD33LT44",
+      "title": "Lucy Bedroque  - UNMUSIQUE [FULL ALBUM]",
+      "genres": [],
+      "source": "TheAudioDB",
+      "matchLevel": "track",
+      "confidence": "unmatched",
+      "recordingId": "",
+      "status": "unmatched",
+      "videoIds": [
+        "VSRK34IsUAw"
+      ],
+      "candidates": []
+    },
+    {
+      "artist": "Lil Baby Official",
+      "title": "Lil Baby - Dead Fresh (Official Video)",
+      "genres": [],
+      "source": "TheAudioDB",
+      "matchLevel": "track",
+      "confidence": "unmatched",
+      "recordingId": "",
+      "status": "unmatched",
+      "videoIds": [
+        "PXxbEfhtDiM"
+      ],
+      "candidates": []
+    },
+    {
+      "artist": "LYRICS GUIDE",
+      "title": "Vaundy - Odoriko (踊り子) (Lyrics) (Rom/Eng)",
+      "genres": [],
+      "source": "MusicBrainz",
+      "matchLevel": "track",
+      "confidence": "unmatched",
+      "recordingId": "",
+      "status": "unmatched",
+      "videoIds": [
+        "_xXGj-h4nto"
+      ],
+      "candidates": []
+    },
+    {
+      "artist": "SMORT",
+      "title": "C418 - Mice on Venus - Minecraft Volume Alpha",
+      "genres": [],
+      "source": "TheAudioDB",
+      "matchLevel": "track",
+      "confidence": "unmatched",
+      "recordingId": "",
+      "status": "unmatched",
+      "videoIds": [
+        "DZ47H84Bc_Q"
+      ],
+      "candidates": []
+    }
+  ]
+}

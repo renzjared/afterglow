@@ -13,19 +13,27 @@
     userName: params.get("userName") || params.get("username") || "",
     userAvatar: params.get("userAvatar") || params.get("avatar") || "",
     requestedPeriod: params.get("period") || "", period: "all", loaded: false,
-    invalidRows: 0, knownDurationCount: 0, lastStats: null, stories: [], currentStory: 0,
-    soundtrackEnabled: false, soundtrackMuted: false, lastSoundtrackUri: "", serverMetadata: {}, userMetadata: {}, soundcloudWidget: null
+    invalidRows: 0, knownDurationCount: 0, lastStats: null, stories: [], currentStory: 0, viewerOpen: false,
+    soundtrackEnabled: false, soundtrackMuted: false, lastSoundtrackUri: "", serverMetadata: {}, userMetadata: {},
+    trackGenreMetadata: new Map(), soundcloudWidget: null
   };
   try { state.serverMetadata = JSON.parse(localStorage.getItem("afterglow-server-metadata-v1") || "{}"); } catch { state.serverMetadata = {}; }
   try { state.userMetadata = JSON.parse(localStorage.getItem("afterglow-user-metadata-v1") || "{}"); } catch { state.userMetadata = {}; }
   const serverMetadataReady = (async () => {
     try {
-      const [serversResponse, usersResponse] = await Promise.all([
+      const [serversResponse, usersResponse, genresResponse] = await Promise.all([
         fetch(new URL("resources/utils/server-metadata.json", window.location.href), { cache: "no-store" }),
-        fetch(new URL("resources/utils/user-metadata.json", window.location.href), { cache: "no-store" })
+        fetch(new URL("resources/utils/user-metadata.json", window.location.href), { cache: "no-store" }),
+        fetch(new URL("resources/utils/track-genres.json", window.location.href), { cache: "no-store" })
       ]);
       if (serversResponse.ok) state.serverMetadata = { ...state.serverMetadata, ...(await serversResponse.json()) };
       if (usersResponse.ok) state.userMetadata = { ...state.userMetadata, ...(await usersResponse.json()) };
+      if (genresResponse.ok) {
+        const genreData = await genresResponse.json();
+        state.trackGenreMetadata = new Map((genreData.tracks || [])
+          .filter(track => track?.artist && track?.title)
+          .map(track => [trackGenreKey(track.artist, track.title), track]));
+      }
     } catch { /* The optional cache file may not exist. */ }
   })();
   const monthFormatter = new Intl.DateTimeFormat(undefined, { month: "short", year: "numeric" });
@@ -107,6 +115,10 @@
       durationMs: trackDurationMs, genres: genres.map(clean).filter(Boolean),
       artwork, imageUrl: clean(raw.artistImage || raw.artistImageUrl || ""),
     };
+  }
+  function trackGenreKey(artist, title) {
+    const normalizePart = value => clean(value).normalize("NFKC").replace(/\s+/g, " ").toLowerCase();
+    return `${normalizePart(artist)}\u0000${normalizePart(title)}`;
   }
   function parseJsonl(text, source = state.source) {
     const rows = [];
@@ -193,8 +205,8 @@
   function summarize(rows) {
     const songs = new Map(), artists = new Map(), dayParts = new Map([
       ["Late night", 0], ["Morning", 0], ["Afternoon", 0], ["Evening", 0]
-    ]), months = new Map();
-    let totalMinutes = 0, durationKnown = 0, first = null;
+    ]), months = new Map(), genres = new Map();
+    let totalMinutes = 0, durationKnown = 0, first = null, genreCoverageMinutes = 0, genreCoveragePlays = 0;
     for (const row of rows) {
       const artistKey = row.artist.toLocaleLowerCase();
       const songKey = `${artistKey}\u0000${row.title.toLocaleLowerCase()}`;
@@ -204,6 +216,19 @@
       if (!artist.artwork && row.artwork) artist.artwork = row.artwork;
       if (!artist.imageUrl && row.imageUrl) artist.imageUrl = row.imageUrl;
       if (row.minutes !== null) { artist.minutes += row.minutes; artist.durationKnown++; totalMinutes += row.minutes; durationKnown++; }
+      const rowGenres = [...new Map((row.genres || []).map(name => [clean(name).toLowerCase(), clean(name)])).values()].filter(Boolean);
+      if (rowGenres.length) {
+        genreCoveragePlays++;
+        if (row.minutes !== null) genreCoverageMinutes += row.minutes;
+        for (const name of rowGenres) {
+          const genreKey = name.toLowerCase();
+          const genre = genres.get(genreKey) || { name, plays: 0, minutes: 0, durationKnown: 0, tracks: new Set() };
+          genre.plays++;
+          genre.tracks.add(songKey);
+          if (row.minutes !== null) { genre.minutes += row.minutes; genre.durationKnown++; }
+          genres.set(genreKey, genre);
+        }
+      }
       const track = artist.tracks.get(songKey) || { title: row.title, artist: row.artist, plays: 0, minutes: 0, durationKnown: 0, first: null, days: new Map(), uri: row.uri, artwork: row.artwork };
       track.plays++;
       if (row.minutes !== null) { track.minutes += row.minutes; track.durationKnown++; }
@@ -242,7 +267,10 @@
     const artistValues = [...artists.values()].map(item => ({ ...item, streak: maxStreak(item.days), peakMonth: [...item.months.entries()].sort((a,b) => b[1].minutes - a[1].minutes || b[1].plays - a[1].plays)[0] || null }));
     return {
       rows, songs: [...songs.values()].sort(songCompare), artists: artistValues.sort(artistCompare), totalMinutes,
-      uniqueTracks: songs.size, uniqueArtists: artists.size, durationKnown, first, dayParts, months
+      uniqueTracks: songs.size, uniqueArtists: artists.size, durationKnown, first, dayParts, months,
+      genres: [...genres.values()].map(genre => ({ ...genre, uniqueTracks: genre.tracks.size }))
+        .sort((a,b) => b.minutes - a.minutes || b.plays - a.plays || a.name.localeCompare(b.name)),
+      genreCoverageMinutes, genreCoveragePlays
     };
   }
   function summarizeUsers(rows) {
@@ -291,7 +319,8 @@
   function render(rows) {
     const stats = summarize(rows);
     state.lastStats = stats;
-    el("dashboard").hidden = !state.loaded;
+    el("dashboard").hidden = !state.loaded || !state.viewerOpen;
+    el("story-launch").hidden = !state.loaded || !rows.length;
     if (!state.loaded) return;
     if (!rows.length) {
       const message = `No plays match ${scopeDescription()}. Load a different archive or adjust the URL filters.`;
@@ -301,9 +330,9 @@
       el("no-results").hidden = false;
       stopStoryTrack();
       state.soundtrackEnabled = false;
-      state.soundtrackEnabled = false;
       el("fullscreen-toggle").setAttribute("aria-pressed", "false");
-      el("fullscreen-toggle").innerHTML = `<span class="sound-icon" aria-hidden="true">${audioIcon(state.soundtrackMuted)}</span> Play · open viewer`;
+      state.viewerOpen = false;
+      el("story-launch").hidden = true;
       return;
     }
     el("dashboard").classList.remove("no-matches");
@@ -358,7 +387,7 @@
       : state.period.startsWith("month:") ? state.period.slice(6,10) : periodName;
     const stories = [];
     const durationForTrack = uri => stats.rows.find(row => uri && row.uri === uri && row.durationMs)?.durationMs || null;
-    const push = (kind, title, uri, html) => stories.push({ kind, title, trackUri: uri || "", durationMs: durationForTrack(uri), html });
+    const push = (kind, title, uri, html, rank = 0) => stories.push({ kind, title, trackUri: uri || "", durationMs: durationForTrack(uri), html, rank });
     const topTrackImage = topSong ? trackArtwork(topSong) : "";
     const introTrackImage = firstSong ? trackArtwork(firstSong) : "";
     push("cover", "Your year in color", firstSong?.uri,
@@ -372,7 +401,7 @@
     for (let rank = Math.min(5, stats.songs.length); rank >= 1; rank--) {
       const song = stats.songs[rank - 1], peak = peakSongDay(song), cover = trackArtwork(song);
       push("song-reveal", song.title, song.uri,
-        `<div class="song-reveal-disc"></div>${cover ? `<img class="track-cover anim-in" src="${escapeHtml(cover)}" alt="Track cover">` : ""}<div class="song-reveal-rank anim-in">NO. ${String(rank).padStart(2,"0")}</div><div class="story-content"><h2 class="story-title${titleSizeClass(song.title)} anim-in anim-delay-1" title="${escapeHtml(song.title)}">${escapeHtml(displayTitle(song.title,126))}</h2><p class="story-copy anim-in anim-delay-2">${escapeHtml(displayTitle(song.artist,58))}</p><div class="song-reveal-stat anim-in anim-delay-3">${song.plays.toLocaleString()} <small>plays</small></div><div class="song-details anim-in anim-delay-4"><div class="song-detail"><b>${fmtMinutes(song.minutes,1)}</b>minutes listened</div><div class="song-detail"><b>${escapeHtml(song.first ? fmtDate(song.first) : "—")}</b>first played</div><div class="song-detail"><b>${escapeHtml(peak ? fmtDate(peak.date) : "—")}</b>peak day${peak ? ` · ${peak.count}×` : ""}</div></div></div>`);
+        `<div class="song-reveal-disc"></div>${cover ? `<img class="track-cover anim-in" src="${escapeHtml(cover)}" alt="Track cover">` : ""}<div class="song-reveal-rank anim-in">NO. ${String(rank).padStart(2,"0")}</div><div class="story-content"><h2 class="story-title${titleSizeClass(song.title)} anim-in anim-delay-1" title="${escapeHtml(song.title)}">${escapeHtml(displayTitle(song.title,126))}</h2><p class="story-copy anim-in anim-delay-2">${escapeHtml(displayTitle(song.artist,58))}</p><div class="song-reveal-stat anim-in anim-delay-3">${song.plays.toLocaleString()} <small>plays</small></div><div class="song-details anim-in anim-delay-4"><div class="song-detail"><b>${fmtMinutes(song.minutes,1)}</b>minutes listened</div><div class="song-detail"><b>${escapeHtml(song.first ? fmtDate(song.first) : "—")}</b>first played</div><div class="song-detail"><b>${escapeHtml(peak ? fmtDate(peak.date) : "—")}</b>peak day${peak ? ` · ${peak.count}×` : ""}</div></div></div>`, rank);
     }
     const songRows = stats.songs.slice(0,15).map((song,index) => `<div class="story-rank-row anim-in"><b>${String(index+1).padStart(2,"0")}</b><span title="${escapeHtml(song.title)}">${escapeHtml(displayTitle(song.title,66))}<br><small>${escapeHtml(song.artist)}</small></span><small>${song.plays}×</small></div>`).join("");
     push("song-list", "Top songs · 1–15", topSong?.uri,
@@ -386,7 +415,7 @@
       const photo = artist.imageUrl || "";
       const fallbackPhoto = trackArtwork(track);
       push("artist", artist.name, track?.uri,
-        `<img class="artist-portrait" ${photo ? `src="${escapeHtml(photo)}"` : ""} data-artist-name="${escapeHtml(artist.name)}" data-fallback-url="${escapeHtml(fallbackPhoto)}" alt="Portrait of ${escapeHtml(artist.name)}"><div class="artist-portrait-fallback">${escapeHtml([...artist.name][0]?.toUpperCase() || "♫")}</div><div class="artist-reveal-ring"></div><div class="artist-reveal-rank anim-in">NO. ${String(rank).padStart(2,"0")}</div><div class="story-content"><h2 class="story-title${titleSizeClass(artist.name)} anim-in anim-delay-1">${escapeHtml(displayTitle(artist.name,126))}</h2><p class="artist-minutes-big anim-in anim-delay-2">${fmtMinutes(artist.minutes,1)} MINUTES</p><div class="artist-facts anim-in anim-delay-3"><div>Top track<b>${escapeHtml(displayTitle(track?.title || "—",58))}</b></div><div>First stream<b>${escapeHtml(fmtDate(artist.first))}</b></div><div>Peak month<b>${escapeHtml(peakMonth)}</b></div><div>Longest streak<b>${artist.streak} day${artist.streak === 1 ? "" : "s"}</b></div></div></div>`);
+        `<img class="artist-portrait" ${photo ? `src="${escapeHtml(photo)}"` : ""} data-artist-name="${escapeHtml(artist.name)}" data-fallback-url="${escapeHtml(fallbackPhoto)}" alt="Portrait of ${escapeHtml(artist.name)}"><div class="artist-portrait-fallback">${escapeHtml([...artist.name][0]?.toUpperCase() || "♫")}</div><div class="artist-reveal-ring"></div><div class="artist-reveal-rank anim-in">NO. ${String(rank).padStart(2,"0")}</div><div class="story-content"><h2 class="story-title${titleSizeClass(artist.name)} anim-in anim-delay-1">${escapeHtml(displayTitle(artist.name,126))}</h2><p class="artist-minutes-big anim-in anim-delay-2">${fmtMinutes(artist.minutes,1)} MINUTES</p><div class="artist-facts anim-in anim-delay-3"><div>Top track<b>${escapeHtml(displayTitle(track?.title || "—",58))}</b></div><div>First stream<b>${escapeHtml(fmtDate(artist.first))}</b></div><div>Peak month<b>${escapeHtml(peakMonth)}</b></div><div>Longest streak<b>${artist.streak} day${artist.streak === 1 ? "" : "s"}</b></div></div></div>`, rank);
     }
     const artistRows = stats.artists.slice(0,15).map((artist,index) => `<div class="story-rank-row anim-in"><b>${String(index+1).padStart(2,"0")}</b><span>${escapeHtml(displayTitle(artist.name,48))}</span><small>${fmtMinutes(artist.minutes,0)}m</small></div>`).join("");
     push("artist-list", "Top artists · 1–15", topArtists[0] ? artistTrack(topArtists[0])?.uri : topSong?.uri,
@@ -418,6 +447,15 @@
     const dayRows = [...stats.dayParts.entries()].map(([name,value]) => `<div class="day-story-row"><span>${name}</span><div class="day-story-track"><span style="width:${(value/dayTotal*100).toFixed(1)}%"></span></div><b>${Math.round(value/dayTotal*100)}%</b></div>`).join("");
     push("day", "Audio day", topSong?.uri,
       `<div class="story-content"><p class="story-copy anim-in">Your listening has a clock.</p><h2 class="story-title anim-in anim-delay-1">A day in<br><em>your sound.</em></h2><div class="day-story-chart anim-in anim-delay-2">${dayRows}</div><p class="story-small anim-in anim-delay-3">The hour you press play most says a little something.</p></div><div class="story-blob" style="--blob:#f2f4db;top:68%;right:-44%;width:80%"></div>`);
+    if (stats.genres.length) {
+      const genreRows = stats.genres.slice(0,5).map((genre,index) =>
+        `<div class="story-rank-row anim-in anim-delay-${Math.min(index,4)}"><b>${String(index+1).padStart(2,"0")}</b><span>${escapeHtml(genre.name)}<small>${genre.plays.toLocaleString()} tagged plays · ${genre.uniqueTracks.toLocaleString()} tracks</small></span><small>${fmtMinutes(genre.minutes)}m</small></div>`).join("");
+      const coverage = stats.totalMinutes > 0
+        ? `${Math.round(stats.genreCoverageMinutes / stats.totalMinutes * 100)}% of known listening minutes matched to track genres`
+        : `${Math.round(stats.genreCoveragePlays / Math.max(1,rows.length) * 100)}% of plays matched to track genres`;
+      push("genres", "Genres in your tracks", topSong?.uri,
+        `<div class="story-content"><p class="story-copy anim-in">Matched to recordings, not assumed from the artist.</p><h2 class="story-title anim-in anim-delay-1">More than<br><em>one sound.</em></h2><div class="story-long-list anim-in anim-delay-2">${genreRows}</div><p class="story-small genre-note anim-in anim-delay-3">A track can have several genres. Its full minutes count toward each one, so genre totals overlap.</p><p class="story-small genre-coverage anim-in anim-delay-4">${coverage}</p></div><div class="story-orbit"></div>`);
+    }
     const finalArtistRows = Array.from({length:5},(_,index) => {
       const artist = stats.artists[index];
       return artist
@@ -435,7 +473,7 @@
     state.stories = stories;
     state.currentStory = Math.min(state.currentStory, stories.length - 1);
     const badge = identityBadge(stats);
-    el("story-track").innerHTML = stories.map((story,index) => `<article class="story-card theme-${story.kind} ${index === state.currentStory ? "active" : ""}" data-story-index="${index}" aria-label="Story ${index + 1} of ${stories.length}: ${escapeHtml(story.title)}"><div class="story-topline"><span class="story-brand"><img src="assets/renzbot-mark-white.png" alt=""><span class="story-brand-name">afterglow<small>by Renz-bot</small></span></span><span class="story-card-tools"><span class="story-index">${String(index+1).padStart(2,"0")}</span><button class="story-mute-button" type="button" data-toggle-mute aria-label="${state.soundtrackMuted ? "Unmute soundtrack" : "Mute soundtrack"}" title="${state.soundtrackMuted ? "Unmute soundtrack" : "Mute soundtrack"}">${audioIcon(state.soundtrackMuted)}</button><button class="story-save-button" type="button" data-save-story="${index}" aria-label="Download this card as PNG" title="Download this card as PNG">↓</button></span></div>${story.html}${badge}</article>`).join("");
+    el("story-track").innerHTML = stories.map((story,index) => `<article class="story-card theme-${story.kind}${story.rank ? ` rank-${story.rank}` : ""} ${index === state.currentStory ? "active" : ""}" data-story-index="${index}" aria-label="Story ${index + 1} of ${stories.length}: ${escapeHtml(story.title)}"><div class="story-topline"><span class="story-brand"><img src="assets/renzbot-mark-white.png" alt=""><span class="story-brand-name">afterglow<small>by Renz-bot</small></span></span><span class="story-card-tools"><span class="story-index">${String(index+1).padStart(2,"0")}</span><button class="story-mute-button" type="button" data-toggle-mute aria-label="${state.soundtrackMuted ? "Unmute soundtrack" : "Mute soundtrack"}" title="${state.soundtrackMuted ? "Unmute soundtrack" : "Mute soundtrack"}">${audioIcon(state.soundtrackMuted)}</button><button class="story-save-button" type="button" data-save-story="${index}" aria-label="Download this card as PNG" title="Download this card as PNG">↓</button></span></div>${story.html}${badge}</article>`).join("");
     el("story-current").textContent = String(state.currentStory+1).padStart(2,"0");
     el("story-total").textContent = ` / ${String(stories.length).padStart(2,"0")}`;
     el("story-progress").innerHTML = stories.map((_,index) => `<div class="progress-segment ${index < state.currentStory ? "done" : ""}"><span></span></div>`).join("");
@@ -466,16 +504,22 @@
     if (!state.stories.length) return;
     const target = Math.max(0, Math.min(state.stories.length - 1, index));
     const changed = target !== state.currentStory;
-    state.currentStory = target;
-    [...el("story-track").children].forEach((card,i) => card.classList.toggle("active", i === target));
-    [...el("story-progress").children].forEach((segment,i) => {
-      segment.classList.toggle("done", i < target);
-      segment.firstElementChild.style.width = i === target ? "100%" : "";
-    });
-    el("story-current").textContent = String(target+1).padStart(2,"0");
-    el("story-caption").textContent = state.stories[target]?.title || "Your listening story";
-    if (changed) animateCurrentStory();
-    if (changed && state.soundtrackEnabled) playCurrentStoryTrack(true);
+    const update = () => {
+      state.currentStory = target;
+      [...el("story-track").children].forEach((card,i) => card.classList.toggle("active", i === target));
+      [...el("story-progress").children].forEach((segment,i) => {
+        segment.classList.toggle("done", i < target);
+        segment.firstElementChild.style.width = i === target ? "100%" : "";
+      });
+      el("story-current").textContent = String(target+1).padStart(2,"0");
+      el("story-caption").textContent = state.stories[target]?.title || "Your listening story";
+      if (changed) animateCurrentStory();
+      if (changed && state.soundtrackEnabled) playCurrentStoryTrack(true);
+    };
+    if (changed && state.viewerOpen && document.startViewTransition) {
+      try { document.startViewTransition(update).finished.catch(() => {}); }
+      catch { update(); }
+    } else update();
   }
   function animateCurrentStory() {
     const active = el("story-track").children[state.currentStory];
@@ -768,20 +812,24 @@
   function storyCardSvg(stats, index, logoDataUri, photoDataUri = "", avatarDataUri = "") {
     const story = state.stories[index], kind = story?.kind || "cover";
     const songs = stats.songs.slice(0, 5), artists = stats.artists.slice(0, 5);
-    const palette = ({
-      cover: ["#b8f000", "#f4f1e8", "#171916"], minutes: ["#171916", "#393055", "#d3c4ff"],
-      first: ["#ffca3a", "#ff6947", "#171916"], "top-song": ["#ff6048", "#651d51", "#fff4dd"],
-      "top-songs": ["#f4f1e8", "#b5a0ff", "#171916"], "song-list": ["#f4f1e8", "#b5a0ff", "#171916"],
-      "song-intro": ["#ff6048", "#651d51", "#fff4dd"], "song-reveal": ["#ff6048", "#651d51", "#fff4dd"],
-      "artist-list": ["#e5d9ff", "#9675e8", "#1c1730"], "server-listeners": ["#163e4a", "#a32e74", "#fff"],
-      "repeat-intro": ["#c4a7ff", "#7758d6", "#fff"],
-      "repeat-track": ["#c4a7ff", "#7758d6", "#fff"], "repeat-artist": ["#ffd84e", "#ff784f", "#171916"],
-      "artist-intro": ["#89e6ee", "#3854bf", "#10151b"],
-      artist: ["#292833", "#101015", "#f8f4ee"], months: ["#e5d9ff", "#9675e8", "#1c1730"],
-      day: ["#ffdc52", "#ff7754", "#171916"],
-      final: ["#fa6248", "#f1c345", "#171916"]
-    })[kind] || ["#23212f", "#55344e", "#fff"];
-    const [colorA,colorB,ink] = palette;
+    const basePalette = ({
+      cover: ["#091735", "#16769c", "#eafaff"], minutes: ["#06132b", "#263c71", "#d9f7ff"],
+      first: ["#bceefa", "#3b9dbb", "#07172e"], "top-song": ["#0b2855", "#167e9c", "#f0fbff"],
+      "top-songs": ["#e9f7fb", "#a5d9e5", "#08152f"], "song-list": ["#e9f7fb", "#a5d9e5", "#08152f"],
+      "song-intro": ["#0b2149", "#126e99", "#e8faff"], "song-reveal": ["#102c58", "#167e9c", "#f0fbff"],
+      "artist-list": ["#def4f8", "#86c6d5", "#08152f"], "server-listeners": ["#0c2a47", "#245e91", "#f0fbff"],
+      "repeat-intro": ["#163c6a", "#387ca0", "#f0fbff"],
+      "repeat-track": ["#173c6d", "#277ea0", "#f0fbff"], "repeat-artist": ["#123c58", "#4aaac0", "#f2fbff"],
+      "artist-intro": ["#0d2854", "#2386a6", "#eafaff"],
+      artist: ["#0a1c3b", "#1d6583", "#f0fbff"], months: ["#dff5fa", "#80b8d2", "#08152f"],
+      day: ["#c9f0f6", "#49bad0", "#08152f"], genres: ["#12425f", "#2b7e9e", "#f0fbff"],
+      final: ["#081832", "#177b9c", "#f0fbff"]
+    })[kind] || ["#10254a", "#265b7d", "#f0fbff"];
+    const rankedPalette = {
+      "song-reveal": { 5:["#24476e","#286c88","#f3fbff"], 4:["#0b355b","#1d8399","#f3fbff"], 3:["#202c62","#236c92","#f3fbff"], 2:["#d7f3f5","#78c6d7","#071832"], 1:["#0c2855","#146e96","#f3fbff"] },
+      artist: { 5:["#193b61","#0a1a37","#f3fbff"], 4:["#16486c","#09182e","#f3fbff"], 3:["#283d75","#081a39","#f3fbff"], 2:["#0e496a","#071630","#f3fbff"], 1:["#0a2147","#07152e","#f3fbff"] }
+    };
+    const [colorA,colorB,ink] = (rankedPalette[kind] && story.rank ? rankedPalette[kind][story.rank] : null) || basePalette;
     const bits = [];
     const period = periodText(state.period);
     const cardHeight = 1600;
@@ -790,7 +838,7 @@
       bits.push('<image href="' + photoDataUri + '" x="0" y="0" width="900" height="1600" preserveAspectRatio="xMidYMid slice" opacity=".38"/>');
       bits.push('<rect width="900" height="1600" fill="url(#bg)" opacity=".72"/>');
     }
-    bits.push(`<circle cx="70" cy="85" r="34" fill="#171916"/>${logoDataUri ? `<image href="${logoDataUri}" x="55" y="58" width="30" height="54" preserveAspectRatio="xMidYMid meet"/>` : ""}`);
+    bits.push(`<circle cx="70" cy="85" r="34" fill="#07152d"/>${logoDataUri ? `<image href="${logoDataUri}" x="55" y="58" width="30" height="54" preserveAspectRatio="xMidYMid meet"/>` : ""}`);
     bits.push(svgText(128,84,"afterglow",29,ink,700));
     bits.push(svgText(130,111,"by Renz-bot",15,ink,600));
     bits.push(svgText(825,86,`${String(index+1).padStart(2,"0")} / ${String(state.stories.length).padStart(2,"0")}`,17,ink,700,"end","Arial, sans-serif"));
@@ -800,7 +848,7 @@
       let cursor = y;
       rows.forEach((item,i) => {
         const yy = compact ? cursor : y + i * 100;
-        bits.push(svgText(75,yy,String(i+1).padStart(2,"0"),compact ? 15 : 22,(kind === "top-songs" || kind === "song-list") ? "#ff573d" : "#d5ed57",700));
+        bits.push(svgText(75,yy,String(i+1).padStart(2,"0"),compact ? 15 : 22,(kind === "top-songs" || kind === "song-list" || kind === "artist-list") ? "#167e9c" : "#65d9eb",700));
         let rowHeight = compact ? 59 : 100;
         if (type === "artists") {
           const lines = compact ? wrapWords(item.name,45) : null;
@@ -821,12 +869,12 @@
     };
 
     if (kind === "cover") {
-      bits.push(svgText(70,425,shorten(state.period.startsWith("year:") ? state.period.slice(5) : period,12),142,"#ff573d",900));
-      bits.push(svgWrapped(70,590,"Your sound, in full color.",18,66,"#171916",1.02,900));
-      bits.push(svgText(75,920,fmtListenTime(stats.totalMinutes),57,"#171916",900));
-      bits.push(svgText(75,970,"MINUTES LISTENED",17,"#171916",700));
-      bits.push(svgText(75,1085,`${stats.uniqueTracks.toLocaleString()} TRACKS`,27,"#171916",700));
-      bits.push(svgText(75,1140,`${stats.uniqueArtists.toLocaleString()} ARTISTS`,27,"#171916",700));
+      bits.push(svgText(70,425,shorten(state.period.startsWith("year:") ? state.period.slice(5) : period,12),142,"#6fe1ee",900));
+      bits.push(svgWrapped(70,590,"Your sound, in full color.",18,66,"#eafaff",1.02,900));
+      bits.push(svgText(75,920,fmtListenTime(stats.totalMinutes),57,"#eafaff",900));
+      bits.push(svgText(75,970,"MINUTES LISTENED",17,"#c4edf8",700));
+      bits.push(svgText(75,1085,`${stats.uniqueTracks.toLocaleString()} TRACKS`,27,"#eafaff",700));
+      bits.push(svgText(75,1140,`${stats.uniqueArtists.toLocaleString()} ARTISTS`,27,"#eafaff",700));
     } else if (kind === "minutes") {
       bits.push(svgWrapped(70,400,"Time in music",20,59,"#fff",1.05,900));
       bits.push(svgText(70,700,fmtListenTime(stats.totalMinutes),93,"#d3c4ff",900));
@@ -849,9 +897,9 @@
       bits.push(svgWrapped(70,385,"Five tracks. One soundtrack.",20,64,ink,1.04,900));
       bits.push(svgText(75,650,`COUNTING DOWN FROM NO. ${Math.min(5,stats.songs.length).toString().padStart(2,"0")}`,19,ink,700));
     } else if (kind === "song-reveal") {
-      const rank = Number(story.title.match(/no\.\s*(\d+)/i)?.[1] || 1), item = stats.songs[rank - 1];
+      const rank = story.rank || 1, item = stats.songs[rank - 1];
       if (photoDataUri) bits.push(`<image href="${photoDataUri}" x="500" y="230" width="330" height="330" preserveAspectRatio="xMidYMid slice" clip-path="circle(165px at 665px 395px)"/>`);
-      bits.push(svgText(70,350,`NO. ${String(rank).padStart(2,"0")}`,90,"#d5ed57",900));
+      bits.push(svgText(70,350,`NO. ${String(rank).padStart(2,"0")}`,90,"#83eafa",900));
       bits.push(svgWrapped(70,700,item?.title || "Track",23,50,ink,1.05,900));
       bits.push(svgWrapped(75,820,item?.artist || "",30,25,ink,1.1,600));
       bits.push(svgText(75,960,`${item?.plays || 0} PLAYS`,28,ink,800));
@@ -871,7 +919,7 @@
       bits.push(svgWrapped(70,365,"Top listeners in this server.",24,53,ink,1.05,900));
       summarizeUsers(stats.rows).slice(0,5).forEach((user,i) => {
         const yy = 570 + i * 145;
-        bits.push(svgText(75,yy,String(i+1).padStart(2,"0"),21,"#d5ed57",700));
+        bits.push(svgText(75,yy,String(i+1).padStart(2,"0"),21,"#83eafa",700));
         bits.push(svgWrapped(145,yy,displayTitle(user.name,30),28,27,ink,1.08,700));
         bits.push(svgText(145,yy+39,`${user.plays} PLAYS  ·  ${user.uniqueTracks} TRACKS`,15,ink,500));
         bits.push(svgText(815,yy,`${fmtMinutes(user.minutes)} MIN`,17,ink,700,"end"));
@@ -895,13 +943,13 @@
       bits.push(svgWrapped(70,665,"Here are your top five.",18,64,ink,1.05,900));
       bits.push(svgText(70,1110,"REVEALING FROM NO. 05 TO NO. 01",18,ink,700));
     } else if (kind === "artist") {
-      const rank = Number(story.title.match(/no\.\s*(\d+)/i)?.[1] || 1);
+      const rank = story.rank || 1;
       const item = stats.artists[rank - 1];
       if (photoDataUri) bits.push(`<image href="${photoDataUri}" x="0" y="0" width="900" height="990" preserveAspectRatio="xMidYMid slice" opacity=".82"/>`);
       bits.push(`<rect x="0" y="730" width="900" height="390" fill="url(#bg)" opacity=".8"/>`);
-      bits.push(svgText(70,345,`NO. ${String(rank).padStart(2,"0")}`,95,"#d5ed57",900));
+      bits.push(svgText(70,345,`NO. ${String(rank).padStart(2,"0")}`,95,"#83eafa",900));
       bits.push(svgWrapped(70,860,item?.name || "Artist",24,63,"#fff",1.03,900));
-      bits.push(svgText(75,965,`${fmtMinutes(item?.minutes || 0)} MINUTES WITH THEM`,19,"#d5ed57",700));
+      bits.push(svgText(75,965,`${fmtMinutes(item?.minutes || 0)} MINUTES WITH THEM`,19,"#83eafa",700));
       bits.push(svgWrapped(75,1050,`Top track: ${artistTrack(item || {tracks:new Map()})?.title || "—"}`,32,23,"#fff",1.1,600));
       bits.push(svgWrapped(75,1140,`First play ${fmtDate(item?.first)} · Peak month ${item?.peakMonth ? monthLabel(item.peakMonth[0]) : "—"} · ${item?.streak || 0}-day streak`,55,17,"#eee",1.2,500));
     } else if (kind === "months") {
@@ -922,6 +970,23 @@
         bits.push(`<rect x="75" y="${yy+26}" width="570" height="28" rx="14" fill="#17191630"/><rect x="75" y="${yy+26}" width="${Math.max(2,width)}" height="28" rx="14" fill="#171916"/>`);
         bits.push(svgText(815,yy+50,`${Math.round(value/total*100)}%`,25,ink,700,"end"));
       });
+    } else if (kind === "genres") {
+      bits.push(svgWrapped(70,350,"More than one sound.",24,58,ink,1.04,900));
+      bits.push(svgText(75,485,"TRACK-MATCHED GENRES · FULL MINUTES PER TAG",14,ink,700));
+      const genres = stats.genres.slice(0,7);
+      genres.forEach((genre,i) => {
+        const yy = 570 + i * 91;
+        bits.push(svgText(75,yy,String(i+1).padStart(2,"0"),19,"#83eafa",800));
+        bits.push(svgText(145,yy,shorten(genre.name,35),25,ink,700));
+        bits.push(svgText(815,yy,`${fmtMinutes(genre.minutes)} MIN`,17,ink,700,"end","Arial, sans-serif"));
+        bits.push(svgText(145,yy+28,`${genre.plays} TAGGED PLAYS · ${genre.uniqueTracks} TRACKS`,13,ink,500));
+        addRule(yy+50,ink);
+      });
+      const coverage = stats.totalMinutes > 0
+        ? `${Math.round(stats.genreCoverageMinutes / stats.totalMinutes * 100)}% of known listening minutes matched to track genres`
+        : `${Math.round(stats.genreCoveragePlays / Math.max(1,stats.rows.length) * 100)}% of plays matched to track genres`;
+      bits.push(svgWrapped(75,1270,"A track can have several genres; its full minutes count toward each one, so totals overlap.",48,16,ink,1.18,600));
+      bits.push(svgWrapped(75,1370,coverage,54,15,ink,1.15,600));
     } else if (kind === "final") {
       bits.push(svgWrapped(65,290,"Your sound, all together.",22,57,ink,1.03,900));
       bits.push(svgText(70,475,fmtListenTime(stats.totalMinutes),54,ink,900));
@@ -976,6 +1041,20 @@
       image.onerror = () => { URL.revokeObjectURL(url); reject(new Error("Could not render card image")); };
       image.src = url;
     });
+  }
+  let genshinFontDataUri = null;
+  async function getGenshinFontDataUri() {
+    if (genshinFontDataUri !== null) return genshinFontDataUri;
+    try {
+      const response = await fetch(new URL("assets/genshin-impact-subset.ttf", window.location.href));
+      if (!response.ok) throw new Error(`Font returned HTTP ${response.status}`);
+      const bytes = new Uint8Array(await response.arrayBuffer());
+      let binary = "";
+      for (let offset = 0; offset < bytes.length; offset += 0x8000)
+        binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
+      genshinFontDataUri = `data:font/ttf;base64,${btoa(binary)}`;
+    } catch { genshinFontDataUri = ""; }
+    return genshinFontDataUri;
   }
   function copyComputedStyle(source, target) {
     const computed = getComputedStyle(source);
@@ -1037,6 +1116,7 @@
   }
   async function makeStoryPng(index) {
     await document.fonts?.ready;
+    await document.fonts?.load('16px "Genshin Impact"');
     const source = el("story-track").children[index];
     if (!source) throw new Error("Story card not found");
     const originalStyle = source.getAttribute("style");
@@ -1072,7 +1152,9 @@
     clone.style.setProperty("visibility", "visible", "important");
     clone.style.setProperty("opacity", "1", "important");
     const markup = new XMLSerializer().serializeToString(clone);
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xhtml="http://www.w3.org/1999/xhtml" width="900" height="1600" viewBox="0 0 ${width} ${height}"><foreignObject x="0" y="0" width="${width}" height="${height}">${markup}</foreignObject></svg>`;
+    const fontData = await getGenshinFontDataUri();
+    const fontStyle = fontData ? `<style>@font-face{font-family:'Genshin Impact';src:url('${fontData}') format('truetype');font-style:normal;font-weight:400}</style>` : "";
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xhtml="http://www.w3.org/1999/xhtml" width="900" height="1600" viewBox="0 0 ${width} ${height}"><foreignObject x="0" y="0" width="${width}" height="${height}"><div xmlns="http://www.w3.org/1999/xhtml">${fontStyle}${markup}</div></foreignObject></svg>`;
     return svgToPng(svg);
   }
   function saveBlob(blob,filename) {
@@ -1205,6 +1287,14 @@
   async function acceptLoadedResults(results) {
     await serverMetadataReady;
     state.events = dedupe(results.flatMap(result => result.rows));
+    for (const row of state.events) {
+      const cached = state.trackGenreMetadata.get(trackGenreKey(row.artist, row.title));
+      if (!cached || !Array.isArray(cached.genres)) continue;
+      row.genres = [...new Map([...(row.genres || []), ...cached.genres]
+        .map(name => [clean(name).toLowerCase(), clean(name)])).values()].filter(Boolean);
+      row.genreMatchLevel = cached.matchLevel || "track";
+      row.genreSource = cached.source || "track genre cache";
+    }
     rememberServerMetadata(state.events);
     state.invalidRows = results.reduce((sum,result) => sum + result.invalid, 0);
     state.loaded = true;
@@ -1301,6 +1391,9 @@
     if (!option) return;
     const value = option.dataset.profileValue;
     const profile = state.profileChoices.find(item => item.value === value);
+    closeStoryViewer();
+    state.currentStory = 0;
+    state.lastSoundtrackUri = "";
     if (value === "global") {
       state.user = ""; state.server = ""; state.listenerUser = "";
       state.userName = ""; state.userAvatar = ""; state.serverName = ""; state.serverIcon = "";
@@ -1347,9 +1440,35 @@
     clearTimeout(state.scrollTimeout);
     state.scrollTimeout = setTimeout(() => setCurrentStory(nearestStoryIndex()), 110);
   }, { passive: true });
+  let touchStart = null;
+  el("story-viewport").addEventListener("touchstart", event => {
+    const touch = event.changedTouches[0];
+    touchStart = { x: touch.clientX, y: touch.clientY };
+  }, { passive: true });
+  el("story-viewport").addEventListener("touchend", event => {
+    if (!touchStart) return;
+    const touch = event.changedTouches[0], dx = touch.clientX - touchStart.x, dy = touch.clientY - touchStart.y;
+    touchStart = null;
+    if (Math.abs(dy) > 52 && Math.abs(dy) > Math.abs(dx) * 1.15)
+      goToStory(state.currentStory + (dy < 0 ? 1 : -1));
+  }, { passive: true });
+  function closeStoryViewer() {
+    const dashboard = el("dashboard");
+    state.viewerOpen = false;
+    state.soundtrackEnabled = false;
+    stopStoryTrack();
+    dashboard.classList.remove("story-fullscreen");
+    dashboard.hidden = true;
+    el("story-launch").hidden = !state.loaded || !state.lastStats?.rows?.length;
+    el("fullscreen-toggle").setAttribute("aria-pressed", "false");
+    if (document.fullscreenElement === dashboard) document.exitFullscreen?.().catch(() => {});
+  }
   function toggleStoryFullscreen(force) {
     const dashboard = el("dashboard"), enter = force ?? !dashboard.classList.contains("story-fullscreen");
     if (enter) {
+      state.viewerOpen = true;
+      dashboard.hidden = false;
+      el("story-launch").hidden = true;
       dashboard.classList.add("story-fullscreen");
       const shouldStart = !state.soundtrackEnabled;
       state.soundtrackEnabled = true;
@@ -1359,17 +1478,13 @@
       if (dashboard.requestFullscreen && !document.fullscreenElement)
         dashboard.requestFullscreen().catch(() => {});
     } else {
-      dashboard.classList.remove("story-fullscreen");
-      state.soundtrackEnabled = false;
-      stopStoryTrack();
-      el("fullscreen-toggle").setAttribute("aria-pressed","false");
-      el("fullscreen-toggle").innerHTML = `<span class="sound-icon" aria-hidden="true">${audioIcon(state.soundtrackMuted)}</span> Play · open viewer`;
-      if (document.fullscreenElement === dashboard) document.exitFullscreen?.().catch(() => {});
+      closeStoryViewer();
     }
     requestAnimationFrame(() => {
       goToStory(state.currentStory, false);
     });
   }
+  el("launch-button").addEventListener("click", () => toggleStoryFullscreen(true));
   el("fullscreen-toggle").addEventListener("click", () => toggleStoryFullscreen());
   el("fullscreen-toggle").querySelector(".sound-icon").innerHTML = audioIcon(state.soundtrackMuted);
   document.addEventListener("fullscreenchange", () => {

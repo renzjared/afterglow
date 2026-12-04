@@ -12,7 +12,23 @@ The Open Graph and Twitter preview tags use that address and `og-image.png`. If 
 
 ## Data and access
 
-The site reads only the frozen `resources/utils/imported-discord-plays.jsonl` snapshot and its two metadata caches. It does not combine the imported logs with live play history. To refresh what is published, recopy those three files from `renz-bot-5/resources/utils/` into this directory and into `dev/MusicBot-master/docs/afterglow/resources/utils/` before pushing.
+The site reads only the frozen `resources/utils/imported-discord-plays.jsonl` snapshot and its metadata caches. It does not combine the imported logs with live play history. To refresh what is published, recopy the play archive and metadata caches from `renz-bot-5/resources/utils/` into this directory before pushing.
+
+## Track genres
+
+Run `python enrich-track-genres.py` to enrich distinct artist/title pairs using TheAudioDB track metadata. It uses the provider's public free key, stays below the free-tier limit of 30 requests per minute, saves progress after each track, and can be rerun to resume. It auto-accepts only exact normalized track-title and artist matches; possible or missing matches go to `resources/utils/track-genre-review.csv` for review. The review list keeps the original archived artist/title and any parsed title candidates separate. Add corrections keyed by the exact archived pair to `resources/utils/track-genre-overrides.json`, for example:
+
+```json
+{
+  "tracks": [
+    { "artist": "exact archived artist value", "title": "exact archived title", "genres": ["j-pop", "rock"] }
+  ]
+}
+```
+
+Then rerun the script. TheAudioDB's track records include genre and style fields, but some tracks may have neither. Use `python enrich-track-genres.py --retry-unmatched` to try unresolved tracks again after a service outage or manual cleanup.
+
+After enrichment, `resources/utils/track-genres.json` is the static cache consumed by the site. The genre card appears only when the selected plays have matched track genres. Each tagged genre receives the track's full play count and full known listening minutes; multi-genre songs intentionally make genre totals overlap. Artist-level tags are not copied onto tracks.
 
 There is no login. Anyone who can reach the published site can fetch the entire JSONL and metadata files, including requester/server IDs, play history, and cached names/avatar URLs. URL filters (`?user=…`, `?server=…`, and the temporary `?owner=1` selector) only change what the page displays; they are not access controls. Publish only if that snapshot is intended to be public.
 

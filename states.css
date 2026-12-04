@@ -205,8 +205,194 @@
 .profile-options-list{max-height:min(45vh,330px);overflow:auto}
 .profile-no-match{margin:0;padding:9px;color:#555;font-size:9px;line-height:1.4}
 .artist-facts b{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;overflow-wrap:anywhere}
+.genre-note{margin:6px 0 0;max-width:100%;font-size:9px;line-height:1.25}
+.genre-coverage{margin:5px 0 0;max-width:100%;font-size:8px;line-height:1.2;color:var(--acid)}
+.theme-genres{--card-bg:radial-gradient(circle at 84% 18%,#c7b9ff55,transparent 34%),linear-gradient(145deg,#174e54,#286b70 45%,#6341a4 100%);color:#fff}
 @media(prefers-reduced-motion:reduce){
   .story-fullscreen .story-orbit,.story-fullscreen .repeat-loop{animation:orbit 60s linear infinite!important}
   .story-fullscreen .story-blob{animation:blob-float 24s ease-in-out infinite alternate!important}
   .story-fullscreen .story-card.active .repeat-loop{animation:orbit 60s linear infinite!important}
+}
+
+/* Afterglow's midnight-blue, editorial opening state. */
+:root{color-scheme:dark;--acid:#72e7f2;--ink:#08152f;--cream:#eaf7ff;--orange:#48c5dc;--blue:#bfeeff;--mono:"Space Grotesk",Arial,sans-serif;--display:"Cinzel Decorative",Georgia,serif}
+html{background:#07132c}
+body{background:radial-gradient(ellipse at 82% 13%,#15588c 0,transparent 37%),radial-gradient(ellipse at 17% 82%,#0b456a 0,transparent 41%),linear-gradient(135deg,#081438 0%,#102f5f 58%,#087ca1 100%);color:#e5f5ff}
+.grain{opacity:.09}
+.shell{position:relative;z-index:1}
+.masthead{border-color:#bdefff25}
+.wordmark{color:#e8f7ff}
+.brand-emblem{background:#07132c;border:1px solid #8beaff48}
+.brand-lockup strong{font-family:"Cinzel Decorative",Georgia,serif;letter-spacing:.025em;font-size:16px}
+.brand-lockup small{color:#9fe9fb;letter-spacing:.1em;text-transform:uppercase;font-size:7px}
+.text-button{color:#bdefff}
+.intro{justify-content:center;text-align:center;padding:clamp(20px,4vh,42px) 0 12px}
+.intro h1{font:italic 500 clamp(35px,5.2vw,68px)/.94 "Cormorant Garamond",Georgia,serif;letter-spacing:.005em;color:#d8f5ff}
+.intro h1 em{font-family:"Cinzel Decorative",Georgia,serif;font-size:.66em;font-style:normal;font-weight:700;letter-spacing:.12em;color:#82e9f4}
+.scope-line{color:#a8d9ed}
+.story-launch{position:relative;isolation:isolate;min-height:clamp(480px,calc(100svh - 210px),820px);margin:clamp(8px,2vh,20px) 0 28px;overflow:hidden;border:1px solid #9cecff25;border-radius:30px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;background:radial-gradient(ellipse at 50% 48%,#1873a362,transparent 45%),linear-gradient(145deg,#081533eF,#0d3161e8 60%,#08759aeb);box-shadow:0 24px 90px #020a1f70,inset 0 1px #fff1}
+.story-launch[hidden]{display:none}
+.story-launch::before{content:"";position:absolute;z-index:-1;inset:10% 22%;border:1px solid #b2f2ff16;border-radius:50%;box-shadow:0 0 0 45px #b2f2ff08,0 0 0 100px #b2f2ff05;transform:rotate(-12deg) scaleY(1.2)}
+.story-launch::after{content:"";position:absolute;z-index:-1;inset:auto 0 0;height:28%;background:linear-gradient(0deg,#24b8d735,transparent);pointer-events:none}
+.launch-mark{width:clamp(42px,6vw,72px);height:clamp(42px,6vw,72px);object-fit:contain;filter:drop-shadow(0 0 25px #63e8ff66);margin-bottom:18px}
+.launch-kicker{margin:0 0 5px;color:#97dceb;font:700 9px "Space Grotesk",sans-serif;letter-spacing:.28em}
+.story-launch h2{margin:0;color:#e1f7ff;font:italic 500 clamp(64px,11vw,132px)/.88 "Cormorant Garamond",Georgia,serif;letter-spacing:-.045em;text-shadow:0 6px 40px #66d9f248}
+.launch-subtitle{margin:13px 0 30px;color:#b4ddec;font:italic 500 clamp(18px,2.4vw,26px) "Cormorant Garamond",Georgia,serif}
+.launch-button{display:inline-flex;align-items:center;justify-content:center;gap:14px;min-width:min(300px,78vw);min-height:68px;padding:16px 28px;border:1px solid #c3f8ff;border-radius:999px;background:linear-gradient(115deg,#b9f7ff,#42cce2 55%,#1ca3c9);color:#051934;font:800 14px "Space Grotesk",sans-serif;letter-spacing:.08em;text-transform:uppercase;cursor:pointer;box-shadow:0 0 0 8px #91f0ff12,0 16px 42px #030c22a6;transition:transform .25s,box-shadow .25s,filter .25s}
+.launch-button:hover{transform:translateY(-3px) scale(1.035);filter:brightness(1.08);box-shadow:0 0 0 12px #91f0ff18,0 20px 54px #030c22c9}
+.launch-button>span{font-size:16px}
+.dashboard[hidden]{display:none!important}
+.story-meta{color:#d8f4ff}
+.story-current{color:#eafaff}
+.story-total{color:#9dc5d9}
+.progress-segment{background:#c5f3ff35}
+.progress-segment span{background:#77e5f0}
+.story-hint{color:#b4dceb}
+.story-arrow{border-color:#b9e8f958;background:#091a38e8;color:#e0f8ff;box-shadow:0 8px 25px #020b20a0}
+.story-arrow:hover{background:#1ba5c7;color:#05152f}
+.viewer-open-button{background:#d7f8ff;color:#07172e}
+.viewer-open-button[aria-pressed=true]{background:#07172e;color:#8feefa}
+.profile-current{border-color:#a5dff333;background:#0a1c3bed;color:#e7f7ff;box-shadow:0 6px 20px #020a1f50}
+.profile-current-text small,.profile-option small{color:#95c8da}
+.profile-options{border-color:#9ce9ff2c;background:#0b1c38;color:#e8f7ff;box-shadow:0 18px 48px #020818b8}
+.profile-option{color:#e8f7ff}
+.profile-option:hover,.profile-option[aria-selected=true]{background:#153d5c}
+.profile-search-wrap{border-color:#a8e3f52b}
+.profile-search-wrap>span{color:#9bc9da}
+.profile-search{border-color:#8fd9f030;background:#07172e;color:#eafaff;outline-color:#6fe4f2}
+.profile-no-match{color:#a9cbd8}
+.story-fullscreen{background:radial-gradient(ellipse at 50% 20%,#123e70 0,#07142c 58%,#030916 100%)!important}
+.story-fullscreen:fullscreen{background:#050e22!important}
+@media(max-width:700px){
+  .shell{width:calc(100% - 24px)}
+  .masthead{height:62px}
+  .intro{padding:25px 0 10px}
+  .story-launch{min-height:calc(100svh - 155px);margin:8px 0 16px;border-radius:23px}
+  .launch-button{min-height:64px;font-size:13px}
+  .story-viewport{touch-action:pan-x pan-y;overscroll-behavior:contain}
+  .story-track{gap:9px}
+  .story-arrow{display:grid;place-items:center;width:34px;height:34px;font-size:26px;line-height:1}
+  .story-prev{left:2px}.story-next{right:2px}
+  .story-fullscreen{padding:max(9px,env(safe-area-inset-top)) max(8px,env(safe-area-inset-right)) max(9px,env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left))!important}
+  .story-fullscreen .story-viewport{--story-width:min(510px,calc((100svh - 125px)*.5625),84vw);height:calc(100svh - 125px)}
+  .story-fullscreen .story-arrow{width:36px;height:36px}
+}
+
+@font-face{font-family:"Genshin Impact";src:url("assets/genshin-impact-subset.ttf") format("truetype");font-style:normal;font-weight:400;font-display:swap}
+:root{--display:"Genshin Impact","Cinzel Decorative",Georgia,serif}
+.story-brand-name,.story-title,.story-number,.story-rank-row>b,.artist-reveal-rank,.song-reveal-rank,.song-reveal-stat,.repeat-play-count,.cover-year,.cover-title,.final-heading h2{font-family:"Genshin Impact","Cinzel Decorative",Georgia,serif}
+.story-card.active{view-transition-name:afterglow-active-card}
+::view-transition-old(root),::view-transition-new(root){animation:none}
+::view-transition-group(afterglow-active-card){animation-duration:.68s;animation-timing-function:cubic-bezier(.2,.78,.2,1)}
+::view-transition-old(afterglow-active-card){animation:card-morph-away .43s cubic-bezier(.45,0,.8,.25) both}
+::view-transition-new(afterglow-active-card){animation:card-morph-in .68s cubic-bezier(.16,1,.3,1) both}
+@keyframes card-morph-away{to{opacity:0;filter:blur(12px);transform:scale(.86) rotateY(-11deg);clip-path:inset(5% 5% 8% round 48% 18% 42% 20%)}}
+@keyframes card-morph-in{0%{opacity:.35;filter:blur(12px);transform:scale(.88) rotateY(9deg);clip-path:inset(7% 8% 5% round 40% 16% 38% 18%)}68%{opacity:1;filter:blur(0);transform:scale(1.025) rotateY(-1deg);clip-path:inset(0 round 26px)}100%{transform:scale(1);clip-path:inset(0 round 20px)}}
+
+/* Glacier blues tie the individual cards back to the page's Snezhnaya palette. */
+.theme-cover{--card-bg:linear-gradient(145deg,#c7f4f7 0 28%,#f0fbff 28.2% 54%,#2caac2 54.2%);color:#071832}
+.theme-cover .story-orbit{border-color:#126381}
+.theme-cover .cover-year{color:#118eaa;text-shadow:4px 5px 0 #eafaff}
+.theme-cover .cover-title span{color:#126d91}
+.theme-minutes{--card-bg:radial-gradient(circle at 88% 17%,#419fcf44,transparent 38%),linear-gradient(150deg,#07152f,#173d70 62%,#0a829c);color:#effaff}
+.theme-minutes .story-number{color:#8defff;text-shadow:3px 3px #144d77}
+.theme-minutes .story-orbit{border-color:#50c9df}
+.theme-first{--card-bg:linear-gradient(145deg,#c9f3f7,#79cddd 52%,#20658b);color:#071a36}
+.theme-first::after{background:linear-gradient(180deg,#f2fbff00 30%,#d4f3f7a8 100%)}
+.theme-first .story-blob{background:#dffaff!important;opacity:.72}
+.theme-first .story-title em{color:#126d91}
+.theme-song{--card-bg:linear-gradient(145deg,#11345f,#146e91 58%,#07162f);color:#f2fbff}
+.theme-song .story-blob{background:#65d6e8}
+.theme-list{--card-bg:linear-gradient(150deg,#eaf9fc,#c6e8f0 63%,#8fc8d9);color:#071832}
+.theme-list::after{background:radial-gradient(circle at 91% 80%,#28b6d4 0 6%,transparent 6.5%),radial-gradient(circle at 85% 74%,#163a69 0 3%,transparent 3.5%);opacity:.48}
+.theme-song-list{--card-bg:linear-gradient(150deg,#eaf9fc,#c6e8f0 63%,#8fc8d9);color:#071832}
+.theme-song-list::after{background:radial-gradient(circle at 91% 80%,#28b6d4 0 6%,transparent 6.5%),radial-gradient(circle at 85% 74%,#163a69 0 3%,transparent 3.5%);opacity:.38}
+.theme-list .story-title em,.theme-months .story-title em{color:#116a91}
+.theme-artist{--card-bg:linear-gradient(155deg,#102b50,#07152c 72%);color:#f1fbff}
+.theme-artist::after{background:linear-gradient(180deg,#071a3488 0%,#07152c24 28%,#06152de8 75%,#06132bf5)}
+.theme-artist .artist-minutes-big{color:#8cecf6}
+.theme-artist .artist-facts div{border-color:#bdefff70}
+.theme-artist .artist-reveal-ring{border-color:#c1f6ff}
+.theme-artist-list{--card-bg:linear-gradient(150deg,#e9f9fc,#b6dbe9 64%,#72b2c9);color:#071832}
+.theme-months{--card-bg:linear-gradient(155deg,#eafaff,#b9d9ed 55%,#7897c5);color:#071832}
+.theme-months::after{background:linear-gradient(180deg,#ffffff22,#d7f7ff55)}
+.theme-months .month-story-row{border-color:#214b6b44}
+.theme-months .month-story-row i{background:#1795b4}
+.theme-day{--card-bg:linear-gradient(160deg,#bfeef4,#45aeca 65%,#1f5480);color:#071832}
+.theme-day::after{background:linear-gradient(180deg,#ffffff18,#b9eef58a)}
+.theme-day .day-story-track{background:#0a416c35}.theme-day .day-story-track span{background:#07335e}
+.theme-song-intro{--card-bg:radial-gradient(circle at 85% 20%,#70e8f533,transparent 32%),linear-gradient(145deg,#091933,#154f7f 58%,#0a819c);color:#f0fbff}
+.theme-song-intro .song-reveal-disc{border-color:#b9f5ff;box-shadow:0 0 0 12px #b9f5ff20,0 0 0 32px #b9f5ff0d}
+.theme-song-reveal{--card-bg:linear-gradient(145deg,#102d55,#1b7594 62%,#091a37);color:#f1fbff}
+.theme-song-reveal::after{background:linear-gradient(180deg,#03132c12 25%,#06152cbe 74%,#06142df5)}
+.theme-song-reveal .song-reveal-disc{border-color:#bdF7ff9c;box-shadow:0 0 0 12px #9cecff20,0 0 0 32px #9cecff10}
+.song-reveal-rank{color:#91efff;text-shadow:0 3px 22px #03142c}
+.song-reveal-stat{color:#91efff}
+.song-detail{border-color:#d9faff80}
+.theme-repeat-intro{--card-bg:linear-gradient(145deg,#112f58,#277d9e 58%,#091933);color:#f0fbff}
+.theme-repeat-track{--card-bg:linear-gradient(155deg,#164579,#18829c 55%,#08172e);color:#f4fcff}
+.theme-repeat-track::before{background:linear-gradient(155deg,#124877df,#146c91e8 58%,#07152cf7)}
+.theme-repeat-track::after{background:linear-gradient(180deg,#07172e38 5%,#07172e5c 40%,#06142df5 100%)}
+.theme-repeat-track .repeat-loop{border-color:#bef6ff8a}
+.theme-repeat-artist{--card-bg:linear-gradient(145deg,#b6eaf0,#52b8d0 62%,#175a83);color:#071832}
+.theme-repeat-artist::before{background:linear-gradient(145deg,#7ed7e9e8,#268db4ed 62%,#102e59ed)}
+.theme-repeat-artist::after{background:linear-gradient(160deg,#07152c00 5%,#0a2b4b40 55%,#06142dbf)}
+.theme-repeat-artist .repeat-loop{border-color:#d4faff6c}
+.theme-repeat-artist .repeat-play-count{color:#e6faff}
+.theme-repeat-artist .story-content,.theme-repeat-artist .story-title{color:#f1fbff}
+.theme-artist-intro{--card-bg:linear-gradient(145deg,#0b1d3c,#10527c 55%,#138baa);color:#effbff}
+.artist-intro-art span{background:#bdeef5;color:#0a2850;box-shadow:5px 6px 0 #09244c80}
+.artist-intro-art span:nth-child(5){background:#5bd7e7;color:#061a35}
+.artist-intro-line strong{color:#98f1fa}
+.theme-repeat-intro .repeat-loop{border-color:#bcefff62}
+.theme-server-listeners{--card-bg:linear-gradient(155deg,#0d2945,#205b96 54%,#197b91);color:#f4fcff}
+.theme-server-listeners .server-user-row{background:#07162ebd}
+.theme-genres{--card-bg:radial-gradient(circle at 84% 18%,#72d8ec36,transparent 34%),linear-gradient(145deg,#103754,#1d6b86 45%,#354c80 100%)}
+.theme-final{--card-bg:radial-gradient(circle at 90% 10%,#52d8e432,transparent 33%),linear-gradient(150deg,#08152f,#123d69 65%,#087a91);color:#effaff}
+.theme-final .final-heading h2 em{color:#8eeefa}
+.theme-final .final-minutes{border-color:#caf5ff70}
+.theme-final .final-row{border-color:#c5eaf83e}
+.theme-final .final-row>b{color:#8feefa}
+.theme-final .download-all-button{background:#b9f5fa;color:#081832}
+
+/* Each countdown card has its own composition and shade, while keeping one visual family. */
+.theme-song-reveal.rank-5{--card-bg:linear-gradient(150deg,#24476e,#286c88 58%,#102449)}
+.theme-song-reveal.rank-5 .track-cover{width:44%;right:9%;top:11%;transform:rotate(-7deg);border:1px solid #d4faffaa}
+.theme-song-reveal.rank-4{--card-bg:linear-gradient(145deg,#0b355b,#1d8399 56%,#102b59)}
+.theme-song-reveal.rank-4 .track-cover{width:48%;right:8%;top:12%;border-radius:50%;transform:rotate(8deg);box-shadow:0 0 0 7px #dbfbff2a,0 0 32px #45d5e866}
+.theme-song-reveal.rank-3{--card-bg:linear-gradient(150deg,#202c62,#236c92 60%,#0b1d3a)}
+.theme-song-reveal.rank-3 .song-reveal-disc{right:-24%;top:10%;width:104%;border-width:3px}
+.theme-song-reveal.rank-3 .track-cover{width:42%;left:8%;right:auto;top:15%;transform:rotate(-4deg);border-radius:18px 50% 18px 50%}
+.theme-song-reveal.rank-2{--card-bg:linear-gradient(145deg,#d7f3f5,#78c6d7 48%,#28749a);color:#071832}
+.theme-song-reveal.rank-2::after{background:linear-gradient(180deg,#e7fcff08 15%,#d7f3f520 35%,#d7f3f5f2 58%,#78c6d7f8 100%)}
+.theme-song-reveal.rank-2 .song-reveal-rank,.theme-song-reveal.rank-2 .song-reveal-stat{color:#0d5c82}
+.theme-song-reveal.rank-2 .song-detail{border-color:#0e4c6a88}
+.theme-song-reveal.rank-2 .track-cover{width:58%;right:21%;top:9%;transform:rotate(0);border-radius:50%;box-shadow:0 0 0 11px #eaffff65,0 20px 50px #08264b88}
+.theme-song-reveal.rank-1{--card-bg:radial-gradient(ellipse at 52% 28%,#246b99,#0c2855 55%,#041126)}
+.theme-song-reveal.rank-1 .song-reveal-disc{right:6%;top:8%;width:88%;border-width:2px;box-shadow:0 0 0 18px #7eefff24,0 0 0 48px #7eefff10}
+.theme-song-reveal.rank-1 .track-cover{width:56%;right:22%;top:12%;border-radius:50%;transform:rotate(-5deg);box-shadow:0 0 0 9px #c8faff70,0 18px 60px #06132ac7}
+.theme-song-reveal.rank-1 .story-content{top:46%}
+.theme-artist.rank-5{--card-bg:linear-gradient(145deg,#193b61,#0a1a37)}
+.theme-artist.rank-5 .artist-portrait{object-position:center 27%;filter:saturate(.68) contrast(1.07)}
+.theme-artist.rank-5 .story-content{top:47%}
+.theme-artist.rank-4{--card-bg:linear-gradient(145deg,#16486c,#09182e)}
+.theme-artist.rank-4 .artist-portrait{object-position:center 40%;filter:saturate(.82) hue-rotate(-8deg)}
+.theme-artist.rank-4 .artist-reveal-ring{top:9%;left:14%;width:72%;border-style:dashed;transform:scale(.72) rotate(14deg)}
+.theme-artist.rank-3{--card-bg:linear-gradient(145deg,#283d75,#081a39)}
+.theme-artist.rank-3 .artist-portrait{inset:2% 9% auto;width:82%;height:63%;border-radius:48% 48% 8px 8px;object-position:center 25%;box-shadow:0 12px 38px #03152c80}
+.theme-artist.rank-3 .story-content{top:48%}
+.theme-artist.rank-3 .artist-reveal-ring{top:13%;left:12%;width:76%;border-width:2px;transform:scale(.8) rotate(-9deg)}
+.theme-artist.rank-2{--card-bg:linear-gradient(145deg,#0e496a,#071630)}
+.theme-artist.rank-2 .artist-portrait{object-position:center 32%;filter:saturate(1.18) contrast(1.08)}
+.theme-artist.rank-2 .story-content{top:45%}
+.theme-artist.rank-2 .artist-reveal-ring{top:7%;left:2%;width:96%;border-width:3px;transform:scale(.78) rotate(19deg)}
+.theme-artist.rank-1{--card-bg:radial-gradient(ellipse at 52% 26%,#1e6a94,#0a2147 52%,#030d20)}
+.theme-artist.rank-1 .artist-portrait{object-position:center 24%;filter:saturate(1.12) contrast(1.1)}
+.theme-artist.rank-1::after{background:linear-gradient(180deg,#03142c35 0%,#061a35 37%,#05132df0 76%,#041126 100%)}
+.theme-artist.rank-1 .story-content{top:43%;bottom:14%}
+.theme-artist.rank-1 .artist-reveal-ring{top:7%;left:2%;width:96%;border-width:4px;box-shadow:0 0 35px #8befff40}
+@media(max-width:700px){
+  .theme-song-reveal.rank-2 .track-cover{width:51%;right:24%}
+  .theme-song-reveal.rank-1 .story-content{top:44%}
+  .theme-artist.rank-3 .artist-portrait{height:56%}
 }

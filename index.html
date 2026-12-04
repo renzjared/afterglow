@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#b8f000">
+  <meta name="theme-color" content="#07162e">
   <title>Afterglow — Your listening story</title>
   <meta name="description" content="A colorful listening recap from your Renz-bot play history. Explore your top tracks, artists, and listening moments.">
   <link rel="canonical" href="https://renzjared.github.io/afterglow/">
@@ -23,7 +23,7 @@
   <meta name="twitter:image" content="https://renzjared.github.io/afterglow/og-image.png?v=3">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel+Decorative:wght@700;900&family=Cormorant+Garamond:ital,wght@1,500;1,600&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="styles.css">
   <link rel="stylesheet" href="states.css">
   <script src="app.js" defer></script>
@@ -42,12 +42,20 @@
 
     <p class="scope-line" id="scope-line">Loading your listening story…</p>
 
+    <section class="story-launch" id="story-launch" hidden aria-label="Open listening story">
+      <img class="launch-mark" src="assets/renzbot-mark-cyan.png" alt="">
+      <p class="launch-kicker">RENZ-BOT PRESENTS</p>
+      <h2>afterglow</h2>
+      <p class="launch-subtitle">Your listening story</p>
+      <button class="launch-button" id="launch-button" type="button"><span aria-hidden="true">▶</span> Play your story</button>
+    </section>
+
     <section id="dashboard" class="dashboard" hidden>
       <div id="no-results" class="no-results" hidden></div>
       <div class="story-meta">
         <div><span class="story-current" id="story-current">01</span><span class="story-total" id="story-total"> / 01</span></div>
         <div class="story-progress" id="story-progress" aria-hidden="true"></div>
-        <div class="story-tools"><button class="sound-button viewer-open-button" id="fullscreen-toggle" type="button" aria-pressed="false"><span class="sound-icon" aria-hidden="true"></span> Play · open viewer</button></div>
+        <div class="story-tools"><button class="sound-button viewer-open-button" id="fullscreen-toggle" type="button" aria-pressed="true"><span class="sound-icon" aria-hidden="true"></span> Exit viewer</button></div>
       </div>
       <div class="story-stage">
         <button class="story-arrow story-prev" id="story-prev" type="button" aria-label="Previous story">‹</button>
@@ -63,7 +71,6 @@
       </div>
     </section>
 
-    <footer><span>AFTERGLOW — A LISTENING STORY</span><span>KEEP THE GOOD SONGS CLOSE</span></footer>
   </main>
 </body>
 </html>
