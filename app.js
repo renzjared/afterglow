@@ -13,7 +13,7 @@
     userName: params.get("userName") || params.get("username") || "",
     userAvatar: params.get("userAvatar") || params.get("avatar") || "",
     requestedPeriod: params.get("period") || "", period: "all", loaded: false,
-    invalidRows: 0, knownDurationCount: 0, lastStats: null, stories: [], currentStory: 0, viewerOpen: false,
+    invalidRows: 0, knownDurationCount: 0, lastStats: null, stories: [], currentStory: 0, viewerOpen: false, viewerHistoryPushed: false,
     soundtrackEnabled: false, soundtrackMuted: false, lastSoundtrackUri: "", soundtrackStartTimer: null, youtubePlayer: null,
     youtubePlayerReady: false, youtubePlayerLoading: false, youtubeRequest: null, serverMetadata: {}, userMetadata: {},
     trackGenreMetadata: new Map(), soundcloudWidget: null
@@ -1347,12 +1347,17 @@
     const embedded = await imageAsDataUri(currentUrl);
     return embedded || await imageAsDataUri(image.dataset.fallbackUrl || "");
   }
-  function svgToPng(svg) {
+  function svgToPng(svg, cardWidth, cardHeight) {
     return new Promise((resolve,reject) => {
       const url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml;charset=utf-8" }));
       const image = new Image();
       image.onload = () => {
-        const canvas = document.createElement("canvas"); canvas.width = 900; canvas.height = 1600;
+        // Keep the card's actual aspect ratio (including full-screen mobile cards)
+        // and rasterize at a high enough resolution for crisp sharing/printing.
+        const scale = Math.min(3, 2400 / Math.max(cardWidth, cardHeight));
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.max(1, Math.round(cardWidth * scale));
+        canvas.height = Math.max(1, Math.round(cardHeight * scale));
         const context = canvas.getContext("2d");
         context.drawImage(image,0,0,canvas.width,canvas.height);
         URL.revokeObjectURL(url);
@@ -1487,8 +1492,8 @@
     const markup = new XMLSerializer().serializeToString(clone);
     const fontData = await getGenshinFontDataUri();
     const fontStyle = fontData ? `<style>@font-face{font-family:'Genshin Impact';src:url('${fontData}') format('truetype');font-style:normal;font-weight:400}</style>` : "";
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xhtml="http://www.w3.org/1999/xhtml" width="900" height="1600" viewBox="0 0 ${width} ${height}"><foreignObject x="0" y="0" width="${width}" height="${height}"><div xmlns="http://www.w3.org/1999/xhtml">${fontStyle}${markup}</div></foreignObject></svg>`;
-    return svgToPng(svg);
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xhtml="http://www.w3.org/1999/xhtml" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"><foreignObject x="0" y="0" width="${width}" height="${height}"><div xmlns="http://www.w3.org/1999/xhtml">${fontStyle}${markup}</div></foreignObject></svg>`;
+    return svgToPng(svg, width, height);
   }
   function reserveMobileExportTab() {
     const ios = /iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
@@ -1842,24 +1847,34 @@
     else if (!inScrollableList && Math.abs(dy) > 52 && Math.abs(dy) > Math.abs(dx) * 1.15)
       goToStory(state.currentStory + (dy < 0 ? 1 : -1));
   }, { passive: true });
-  function closeStoryViewer() {
+  function closeStoryViewer(fromBackNavigation = false) {
     const dashboard = el("dashboard");
     state.viewerOpen = false;
     state.soundtrackEnabled = false;
     stopStoryTrack();
     dashboard.classList.remove("story-fullscreen");
+    document.body.classList.remove("viewer-open");
     dashboard.hidden = true;
     el("story-launch").hidden = !state.loaded || !state.lastStats?.rows?.length;
     el("fullscreen-toggle").setAttribute("aria-pressed", "false");
     if (document.fullscreenElement === dashboard) document.exitFullscreen?.().catch(() => {});
+    if (state.viewerHistoryPushed) {
+      state.viewerHistoryPushed = false;
+      if (!fromBackNavigation) history.back();
+    }
   }
   function toggleStoryFullscreen(force) {
     const dashboard = el("dashboard"), enter = force ?? !dashboard.classList.contains("story-fullscreen");
     if (enter) {
+      if (!state.viewerOpen && !state.viewerHistoryPushed) {
+        history.pushState({ ...(history.state || {}), afterglowViewer: true }, "", location.href);
+        state.viewerHistoryPushed = true;
+      }
       state.viewerOpen = true;
       dashboard.hidden = false;
       el("story-launch").hidden = true;
       dashboard.classList.add("story-fullscreen");
+      document.body.classList.add("viewer-open");
       const shouldStart = !state.soundtrackEnabled;
       state.soundtrackEnabled = true;
       el("fullscreen-toggle").setAttribute("aria-pressed","true");
@@ -1876,6 +1891,9 @@
   }
   el("launch-button").addEventListener("click", () => toggleStoryFullscreen(true));
   el("fullscreen-toggle").addEventListener("click", () => toggleStoryFullscreen());
+  window.addEventListener("popstate", () => {
+    if (state.viewerOpen) closeStoryViewer(true);
+  });
   el("fullscreen-toggle").querySelector(".sound-icon").innerHTML = audioIcon(state.soundtrackMuted);
   document.addEventListener("fullscreenchange", () => {
     if (document.fullscreenElement !== el("dashboard") && el("dashboard").classList.contains("story-fullscreen"))
