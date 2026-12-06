@@ -93,13 +93,16 @@
 .identity-badge b{font-size:8px;font-weight:600}
 .identity-avatar{width:19px;height:19px;flex-basis:19px}
 .identity-server-icon{position:static}
-.theme-artist-list .story-content,.theme-song-list .story-content{top:14%;bottom:9%}
-.story-long-list{display:grid;gap:4px;width:100%;max-height:100%;overflow-y:auto;padding-right:3px;scrollbar-width:thin;scrollbar-color:#ffffff50 transparent}
+.theme-artist-list .story-content,.theme-song-list .story-content{top:14%;bottom:9%;justify-content:flex-start;overflow:hidden}
+.theme-song-list .story-content>.story-copy,.theme-artist-list .story-content>.story-copy{flex:none;margin:0 0 7px}
+.theme-song-list .story-content>.story-title,.theme-artist-list .story-content>.story-title{display:block;flex:none;max-width:100%;font-size:clamp(25px,4vh,38px);line-height:1.14;margin:0 0 12px;padding:.06em 0 .12em;overflow:visible;white-space:normal}
+.theme-song-list .story-title em,.theme-artist-list .story-title em{display:inline-block;font-size:.72em;line-height:1.2;white-space:nowrap;vertical-align:.06em;margin-left:3px}
+.story-long-list{display:grid;gap:4px;width:100%;min-height:0;max-height:none;flex:1 1 auto;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y pan-x;padding:2px 5px 8px 1px;scrollbar-width:thin;scrollbar-color:#ffffff50 transparent}
 .story-long-list .story-rank-row{grid-template-columns:20px minmax(0,1fr) auto;gap:4px;padding:2px 0 3px;border-bottom:1px solid currentColor}
 .story-long-list .story-rank-row b{font:13px var(--display)}
-.story-long-list .story-rank-row span{font-size:8px;line-height:1.05;white-space:normal;overflow-wrap:anywhere}
-.story-long-list .story-rank-row span small{font-size:6px}
-.story-long-list .story-rank-row>small{font-size:6px}
+.story-long-list .story-rank-row span{font-size:clamp(10px,1.4vh,13px);line-height:1.16;white-space:normal;overflow-wrap:anywhere}
+.story-long-list .story-rank-row span small{font-size:clamp(8px,1.05vh,10px)}
+.story-long-list .story-rank-row>small{font-size:clamp(8px,1.1vh,10px)}
 .theme-song-reveal{--card-bg:linear-gradient(145deg,#fb624d,#962848 58%,#2a143e)}
 .song-reveal-disc{position:absolute;right:-7%;top:18%;width:80%;aspect-ratio:1;border:1px solid #ffffffa0;border-radius:50%;box-shadow:0 0 0 12px #ffffff20,0 0 0 32px #ffffff10;opacity:0}
 .story-card.active .song-reveal-disc{animation:disc-in 1s cubic-bezier(.16,1,.3,1) both}
@@ -517,3 +520,10 @@ body{background:radial-gradient(ellipse at 82% 13%,#15588c 0,transparent 37%),ra
 .identity-badge{gap:7px}
 .identity-badge b{font-size:10px;line-height:1.15}
 .identity-avatar{width:21px;height:21px;flex-basis:21px}
+
+/* Keep long list headings and their range on-screen on narrow portrait cards. */
+.theme-artist-list .story-content,.theme-song-list .story-content{top:14%;bottom:9%;justify-content:flex-start;overflow:hidden}
+.theme-song-list .story-content>.story-copy,.theme-artist-list .story-content>.story-copy{flex:none;margin:0 0 7px}
+.theme-song-list .story-content>.story-title,.theme-artist-list .story-content>.story-title{display:block;flex:none;max-width:100%;font-size:clamp(25px,4vh,38px);line-height:1.14;margin:0 0 12px;padding:.06em 0 .12em;overflow:visible;white-space:normal}
+.theme-song-list .story-title em,.theme-artist-list .story-title em{display:inline-block;font-size:.72em;line-height:1.2;white-space:nowrap;vertical-align:.06em;margin-left:3px}
+.theme-song-list .story-long-list,.theme-artist-list .story-long-list{min-height:0;max-height:none;flex:1 1 auto;overscroll-behavior:contain;touch-action:pan-y pan-x}

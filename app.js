@@ -44,6 +44,9 @@
     return String(value ?? "").replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch]);
   }
   function clean(value) { return String(value ?? "").trim(); }
+  function normalizeArtistName(value) {
+    return clean(value).replace(/\s+/g, " ").replace(/\s+-\s+topic\s*$/i, "").trim();
+  }
   function audioIcon(muted = false) {
     return `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3.5 9v6h4.2l5.1 4.1V4.9L7.7 9H3.5Z"/><path d="M16 9.1a4.2 4.2 0 0 1 0 5.8"/>${muted ? `<path d="m17.3 9.1 4.1 5.8m0-5.8-4.1 5.8"/>` : `<path d="M18.8 6.4a8.2 8.2 0 0 1 0 11.2"/>`}</svg>`;
   }
@@ -95,7 +98,7 @@
   }
   function normalize(raw, source = state.source) {
     const title = clean(raw.title || raw.trackTitle || raw.name) || "Unknown track";
-    const artist = clean(raw.artist || raw.author || raw.trackArtist) || "Unknown artist";
+    const artist = normalizeArtistName(raw.artist || raw.author || raw.trackArtist) || "Unknown artist";
     const listenedMs = numeric(raw.listenedMs) ?? (numeric(raw.listenedMinutes) === null ? null : numeric(raw.listenedMinutes) * 60000);
     const uri = clean(raw.uri || raw.url || raw.trackUrl);
     const genres = Array.isArray(raw.genres) ? raw.genres : (raw.genre ? [raw.genre] : []);
@@ -115,11 +118,12 @@
       minutes: durationForSummary === null ? null : durationForSummary / 60000, trackDurationMs,
       durationMs: trackDurationMs, genres: genres.map(clean).filter(Boolean),
       artwork, imageUrl: clean(raw.artistImage || raw.artistImageUrl || ""),
+      source,
     };
   }
   function trackGenreKey(artist, title) {
     const normalizePart = value => clean(value).normalize("NFKC").replace(/\s+/g, " ").toLowerCase();
-    return `${normalizePart(artist)}\u0000${normalizePart(title)}`;
+    return `${normalizePart(normalizeArtistName(artist))}\u0000${normalizePart(title)}`;
   }
   function parseJsonl(text, source = state.source) {
     const rows = [];
@@ -142,6 +146,24 @@
       seen.add(key);
       return true;
     });
+  }
+  function mergePlayRows(rows) {
+    const unique = dedupe(rows), playerRows = unique.filter(row => row.source === "player");
+    const identity = row => `${row.guild}\u0000${row.user}\u0000${row.uri || `${row.artist.toLocaleLowerCase()}\u0000${row.title.toLocaleLowerCase()}`}`;
+    const playerTimes = new Map();
+    for (const row of playerRows) {
+      const key = identity(row), times = playerTimes.get(key) || [];
+      if (row.date) times.push(row.date.getTime());
+      playerTimes.set(key, times);
+    }
+    // A Discord enqueue/start embed can land a few seconds before the actual
+    // player event. Keep both source files untouched, but count the player
+    // event (which has measured listening time) instead of its matching embed.
+    const notDuplicate = row => {
+      if (row.source === "player" || !row.date) return true;
+      return !(playerTimes.get(identity(row)) || []).some(time => Math.abs(time - row.date.getTime()) <= 10000);
+    };
+    return unique.filter(notDuplicate);
   }
   function fmtDate(date) { return date ? dateFormatter.format(date) : "Date unavailable"; }
   function fmtShortDate(date) {
@@ -251,10 +273,11 @@
     ]), months = new Map(), genres = new Map();
     let totalMinutes = 0, durationKnown = 0, first = null, genreCoverageMinutes = 0, genreCoveragePlays = 0;
     for (const row of rows) {
-      const artistKey = row.artist.toLocaleLowerCase();
+      const artistName = normalizeArtistName(row.artist) || "Unknown artist";
+      const artistKey = artistName.toLocaleLowerCase();
       const songKey = `${artistKey}\u0000${row.title.toLocaleLowerCase()}`;
       let artist = artists.get(artistKey);
-      if (!artist) artists.set(artistKey, artist = { name: row.artist, plays: 0, minutes: 0, durationKnown: 0, tracks: new Map(), months: new Map(), days: new Set(), first: null, artwork: row.artwork, imageUrl: row.imageUrl });
+      if (!artist) artists.set(artistKey, artist = { name: artistName, plays: 0, minutes: 0, durationKnown: 0, tracks: new Map(), months: new Map(), days: new Set(), first: null, artwork: row.artwork, imageUrl: row.imageUrl });
       artist.plays++;
       if (!artist.artwork && row.artwork) artist.artwork = row.artwork;
       if (!artist.imageUrl && row.imageUrl) artist.imageUrl = row.imageUrl;
@@ -272,7 +295,7 @@
           genres.set(genreKey, genre);
         }
       }
-      const track = artist.tracks.get(songKey) || { title: row.title, artist: row.artist, plays: 0, minutes: 0, durationKnown: 0, first: null, days: new Map(), uri: row.uri, artwork: row.artwork };
+      const track = artist.tracks.get(songKey) || { title: row.title, artist: artistName, plays: 0, minutes: 0, durationKnown: 0, first: null, days: new Map(), uri: row.uri, artwork: row.artwork };
       track.plays++;
       if (row.minutes !== null) { track.minutes += row.minutes; track.durationKnown++; }
       if (row.date) {
@@ -282,7 +305,7 @@
         const listeningDay = listeningDays.get(day) || { day, minutes: 0, plays: 0, tracks: new Map() };
         listeningDay.plays++;
         if (row.minutes !== null) listeningDay.minutes += row.minutes;
-        const dayTrack = listeningDay.tracks.get(songKey) || { title: row.title, artist: row.artist, minutes: 0, plays: 0, uri: row.uri, artwork: row.artwork };
+        const dayTrack = listeningDay.tracks.get(songKey) || { title: row.title, artist: artistName, minutes: 0, plays: 0, uri: row.uri, artwork: row.artwork };
         dayTrack.plays++;
         if (row.minutes !== null) dayTrack.minutes += row.minutes;
         listeningDay.tracks.set(songKey, dayTrack);
@@ -295,7 +318,7 @@
         if (row.minutes !== null) artistMonth.minutes += row.minutes;
         artist.months.set(month, artistMonth);
         const monthData = months.get(month) || { artists: new Map(), plays: 0 };
-        const member = monthData.artists.get(artistKey) || { name: row.artist, plays: 0, minutes: 0 };
+        const member = monthData.artists.get(artistKey) || { name: artistName, plays: 0, minutes: 0 };
         member.plays++;
         if (row.minutes !== null) member.minutes += row.minutes;
         monthData.artists.set(artistKey, member);
@@ -465,7 +488,7 @@
     // or fewer songs, reuse #1 so playback continues from the previous reveal.
     const topSixSong = stats.songs[5] || topSong;
     push("song-list", "Top songs · 1–15", topSixSong?.uri,
-      `<div class="story-content"><p class="story-copy anim-in">Ranked by play count</p><h2 class="story-title anim-in anim-delay-1">Top songs<br><em>1–15.</em></h2><div class="story-long-list">${songRows || `<p class="story-small">No tracks found in this period.</p>`}</div></div>`);
+      `<div class="story-content"><p class="story-copy anim-in">Ranked by play count</p><h2 class="story-title anim-in anim-delay-1">Top songs <em>1–15</em></h2><div class="story-long-list">${songRows || `<p class="story-small">No tracks found in this period.</p>`}</div></div>`);
     const firstArtistReveal = topArtists[topArtists.length - 1];
     push("artist-intro", "Your top five artists", firstArtistReveal ? artistTrack(firstArtistReveal)?.uri : topSong?.uri,
       `<div class="artist-intro-art"><span>05</span><span>04</span><span>03</span><span>02</span><span>01</span></div><div class="story-content"><h2 class="story-title anim-in">You listened to<br><em>${stats.uniqueArtists.toLocaleString()} artists.</em></h2><p class="artist-intro-line anim-in anim-delay-1">Here are your <strong>top five.</strong></p></div>`);
@@ -480,7 +503,7 @@
     }
     const artistRows = stats.artists.slice(0,15).map((artist,index) => `<div class="story-rank-row anim-in"><b>${String(index+1).padStart(2,"0")}</b><span>${escapeHtml(displayTitle(artist.name,48))}</span><small>${fmtMinutes(artist.minutes,0)}m</small></div>`).join("");
     push("artist-list", "Top artists · 1–15", topArtists[0] ? artistTrack(topArtists[0])?.uri : topSong?.uri,
-      `<div class="story-content"><p class="story-copy anim-in">Ranked by minutes listened</p><h2 class="story-title anim-in anim-delay-1">Top artists<br><em>1–15.</em></h2><div class="story-long-list">${artistRows || `<p class="story-small">No artists found in this period.</p>`}</div></div>`);
+      `<div class="story-content"><p class="story-copy anim-in">Ranked by minutes listened</p><h2 class="story-title anim-in anim-delay-1">Top artists <em>1–15</em></h2><div class="story-long-list">${artistRows || `<p class="story-small">No artists found in this period.</p>`}</div></div>`);
     if (state.server && !state.user) {
       const topUsers = summarizeUsers(stats.rows).slice(0,5);
       const usersRows = topUsers.map((user,index) => `<div class="server-user-row anim-in anim-delay-${Math.min(index,4)}"><span class="server-user-rank">${String(index+1).padStart(2,"0")}</span>${user.avatarUrl ? `<img src="${escapeHtml(user.avatarUrl)}" alt="">` : `<i>${escapeHtml([...user.name][0]?.toUpperCase() || "♪")}</i>`}<span class="server-user-name">${escapeHtml(displayTitle(user.name,32))}<small>${user.plays.toLocaleString()} plays · ${user.uniqueTracks.toLocaleString()} tracks</small></span><b>${fmtMinutes(user.minutes,0)}m</b></div>`).join("");
@@ -1342,20 +1365,50 @@
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xhtml="http://www.w3.org/1999/xhtml" width="900" height="1600" viewBox="0 0 ${width} ${height}"><foreignObject x="0" y="0" width="${width}" height="${height}"><div xmlns="http://www.w3.org/1999/xhtml">${fontStyle}${markup}</div></foreignObject></svg>`;
     return svgToPng(svg);
   }
-  function saveBlob(blob,filename) {
+  function reserveMobileExportTab() {
+    const ios = /iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+    if (!ios) return null;
+    const tab = window.open("about:blank", "_blank");
+    if (tab) {
+      tab.document.title = "Preparing Afterglow download";
+      tab.document.body.textContent = "Preparing your Afterglow file…";
+    }
+    return tab;
+  }
+  async function saveBlob(blob,filename,fallbackTab = null) {
+    const file = new File([blob], filename, { type: blob.type || "application/octet-stream" });
+    if (!fallbackTab && (!navigator.userActivation || navigator.userActivation.isActive) && navigator.share && navigator.canShare?.({ files: [file] })) {
+      try {
+        await navigator.share({ files: [file], title: filename });
+        return "shared";
+      } catch (error) {
+        if (error?.name === "AbortError") return "cancelled";
+      }
+    }
     const url = URL.createObjectURL(blob), link = document.createElement("a");
-    link.href = url; link.download = filename; link.click();
-    setTimeout(() => URL.revokeObjectURL(url),1500);
+    if (fallbackTab && !fallbackTab.closed) {
+      fallbackTab.location.replace(url);
+      setTimeout(() => URL.revokeObjectURL(url),120000);
+      return "opened";
+    }
+    link.href = url; link.download = filename; link.rel = "noopener";
+    document.body.append(link); link.click(); link.remove();
+    // Mobile browsers can defer consuming the blob URL until their download UI
+    // opens, so give them more time before releasing it.
+    setTimeout(() => URL.revokeObjectURL(url),120000);
+    return "downloaded";
   }
   function cardFilename(index) { return `afterglow-${state.period.replace(/[^a-z0-9-]/gi,"-")}-card-${String(index+1).padStart(2,"0")}.png`; }
   async function downloadStoryCard(index) {
     if (state.downloadBusy || !state.lastStats) return;
+    const fallbackTab = reserveMobileExportTab();
     state.downloadBusy = true;
     try {
       setStatus(`Preparing card ${index+1} of ${state.stories.length}…`);
-      saveBlob(await makeStoryPng(index),cardFilename(index));
-      setStatus(`Saved card ${index+1} of ${state.stories.length} as PNG.`);
-    } catch (error) { setStatus(`Could not save this card: ${error.message}`); }
+      const result = await saveBlob(await makeStoryPng(index),cardFilename(index),fallbackTab);
+      if (result === "cancelled") setStatus("Save cancelled.");
+      else setStatus(`${result === "shared" ? "Opened share options for" : result === "opened" ? "Opened" : "Saved"} card ${index+1} of ${state.stories.length} as PNG${result === "opened" ? "; use Save Image in the new tab." : "."}`);
+    } catch (error) { fallbackTab?.close(); setStatus(`Could not save this card: ${error.message}`); }
     finally { state.downloadBusy = false; }
   }
   function crc32(bytes) {
@@ -1392,6 +1445,8 @@
   }
   async function downloadAllStoryCards(button) {
     if (state.downloadBusy || !state.lastStats) return;
+    const fallbackTab = reserveMobileExportTab();
+    const originalButtonText = button?.textContent || "Download all cards";
     state.downloadBusy = true;
     if (button) { button.disabled = true; button.textContent = "Making your PNG pack…"; }
     const files = [];
@@ -1402,10 +1457,11 @@
         files.push({name:cardFilename(index),bytes:await blob.arrayBuffer()});
       }
       const zip = zipPngFiles(files);
-      saveBlob(zip,`afterglow-${state.period.replace(/[^a-z0-9-]/gi,"-")}-all-cards.zip`);
-      setStatus(`Saved all ${files.length} story cards as PNGs in one ZIP file.`);
-    } catch (error) { setStatus(`Could not prepare the PNG pack: ${error.message}`); }
-    finally { state.downloadBusy = false; if (button) { button.disabled=false; button.textContent="Download all cards · PNG pack ↓"; } }
+      const result = await saveBlob(zip,`afterglow-${state.period.replace(/[^a-z0-9-]/gi,"-")}-all-cards.zip`,fallbackTab);
+      if (result === "cancelled") setStatus("PNG pack sharing cancelled.");
+      else setStatus(`${result === "shared" ? "Opened share options for" : result === "opened" ? "Opened" : "Saved"} all ${files.length} story cards as PNGs in one ZIP file.`);
+    } catch (error) { fallbackTab?.close(); setStatus(`Could not prepare the PNG pack: ${error.message}`); }
+    finally { state.downloadBusy = false; if (button) { button.disabled=false; button.textContent=originalButtonText; } }
   }
 
   async function loadUrlData() {
@@ -1471,7 +1527,7 @@
   }
   async function acceptLoadedResults(results) {
     await serverMetadataReady;
-    state.events = dedupe(results.flatMap(result => result.rows));
+    state.events = mergePlayRows(results.flatMap(result => result.rows));
     for (const row of state.events) {
       const cached = state.trackGenreMetadata.get(trackGenreKey(row.artist, row.title));
       if (!cached || !Array.isArray(cached.genres)) continue;
@@ -1552,18 +1608,23 @@
     if (matches.length > limit) list.insertAdjacentHTML("beforeend", `<p class="profile-no-match">${matches.length - limit} more matches. Refine your search.</p>`);
   }
   async function loadDefaultArchive() {
-    const filename = "imported-discord-plays.jsonl";
-    const archiveUrl = new URL(`resources/utils/${filename}`, window.location.href);
-    setStatus(`Looking for ${filename} in resources/utils/…`);
+    const filenames = ["imported-discord-plays.jsonl", "play-history.jsonl"];
+    const archiveUrls = filenames.map(filename => new URL(`resources/utils/${filename}`, window.location.href));
+    setStatus("Loading imported Discord plays and recent player history…");
     try {
-      const response = await fetch(archiveUrl, { cache: "no-store" });
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      await acceptLoadedResults([parseJsonl(await response.text())]);
+      const [discordResponse, playerResponse] = await Promise.all(archiveUrls.map(url => fetch(url, { cache: "no-store" })));
+      if (!discordResponse.ok) throw new Error(`imported Discord archive returned HTTP ${discordResponse.status}`);
+      const discordText = await discordResponse.text();
+      const playerText = playerResponse.ok ? await playerResponse.text() : "";
+      await acceptLoadedResults([
+        parseJsonl(discordText, "discord"),
+        parseJsonl(playerText, "player")
+      ]);
       return true;
     } catch (error) {
       state.loaded = false;
       el("dashboard").hidden = true;
-      setStatus(`Could not load ${filename} (${error.message}). Serve the renz-bot-5 directory over HTTP and check resources/utils/.`);
+      setStatus(`Could not load the play archives (${error.message}). Serve the site over HTTP and check resources/utils/.`);
       return false;
     }
   }
@@ -1644,16 +1705,17 @@
   let touchStart = null;
   el("story-viewport").addEventListener("touchstart", event => {
     const touch = event.changedTouches[0];
-    touchStart = { x: touch.clientX, y: touch.clientY };
+    touchStart = { x: touch.clientX, y: touch.clientY, inScrollableList: !!event.target.closest(".story-long-list, .month-story-list, .day-story-chart, .server-users-list") };
   }, { passive: true });
   el("story-viewport").addEventListener("touchend", event => {
     if (!touchStart) return;
     const touch = event.changedTouches[0], dx = touch.clientX - touchStart.x, dy = touch.clientY - touchStart.y;
+    const inScrollableList = touchStart.inScrollableList;
     touchStart = null;
-    if (Math.abs(dy) > 52 && Math.abs(dy) > Math.abs(dx) * 1.15)
+    if (Math.abs(dx) > 52 && Math.abs(dx) > Math.abs(dy) * 1.1)
+      goToStory(nearestStoryIndex());
+    else if (!inScrollableList && Math.abs(dy) > 52 && Math.abs(dy) > Math.abs(dx) * 1.15)
       goToStory(state.currentStory + (dy < 0 ? 1 : -1));
-    else if (Math.abs(dx) > 52)
-      setCurrentStory(nearestStoryIndex());
   }, { passive: true });
   function closeStoryViewer() {
     const dashboard = el("dashboard");

@@ -1,6 +1,6 @@
 # Afterglow GitHub Pages snapshot
 
-This directory is a self-contained static site package for GitHub Pages. It contains the current imported Discord play archive plus the server and user metadata snapshots. The deployed site does not need the bot to be online.
+This directory is a self-contained static site package for GitHub Pages. It contains the imported Discord play archive, a snapshot of current player-event history, and the server and user metadata snapshots. The deployed site does not need the bot to be online.
 
 ## Deploy from this workspace
 
@@ -12,7 +12,7 @@ The Open Graph and Twitter preview tags use that address and `og-image.png`. If 
 
 ## Data and access
 
-The site reads only the frozen `resources/utils/imported-discord-plays.jsonl` snapshot and its metadata caches. It does not combine the imported logs with live play history. To refresh what is published, recopy the play archive and metadata caches from `renz-bot-5/resources/utils/` into this directory before pushing.
+The site reads the frozen `resources/utils/imported-discord-plays.jsonl` Discord-message archive and the `resources/utils/play-history.jsonl` player-event snapshot, plus its metadata caches. The Discord archive is preserved as-is. Player events are preferred when the same server, requester, track, and timestamp within 10 seconds appear in both sources; this avoids counting a queue/start embed and the resulting actual playback twice while keeping both source files intact. To refresh what is published, copy `imported-discord-plays.jsonl` from `renz-bot-5/resources/utils/` and `play-history.jsonl` from the active bot's `resources/utils/`, plus the metadata caches, into this directory before pushing.
 
 ## Track genres
 
