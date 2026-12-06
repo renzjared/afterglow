@@ -365,6 +365,27 @@
     return [...users.values()].map(user => ({ ...user, uniqueTracks: user.uniqueTracks.size }))
       .sort((a,b) => b.minutes - a.minutes || b.plays - a.plays || a.name.localeCompare(b.name));
   }
+  function summarizeServers(rows) {
+    const servers = new Map();
+    for (const row of rows) {
+      if (!row.guild) continue;
+      const cached = state.serverMetadata[row.guild] || {};
+      let server = servers.get(row.guild);
+      if (!server) servers.set(row.guild, server = {
+        id: row.guild,
+        name: row.guildName || cached.name || `Server ${row.guild.slice(-4)}`,
+        iconUrl: row.guildIconUrl || cached.iconUrl || "",
+        plays: 0, minutes: 0, uniqueTracks: new Set()
+      });
+      if (!server.iconUrl) server.iconUrl = row.guildIconUrl || cached.iconUrl || "";
+      if ((!server.name || /^Server \d+$/.test(server.name)) && row.guildName) server.name = row.guildName;
+      server.plays++;
+      if (row.minutes !== null) server.minutes += row.minutes;
+      server.uniqueTracks.add(row.key);
+    }
+    return [...servers.values()].map(server => ({ ...server, uniqueTracks: server.uniqueTracks.size }))
+      .sort((a,b) => b.minutes - a.minutes || b.plays - a.plays || a.name.localeCompare(b.name));
+  }
   function maxStreak(days) {
     const ordered = [...days].sort();
     let max = ordered.length ? 1 : 0, run = max;
@@ -510,17 +531,33 @@
       push("server-listeners", "Top listeners in this server", topSong?.uri,
         `<div class="story-content"><p class="story-copy anim-in">The people behind the play button</p><h2 class="story-title anim-in anim-delay-1">Top listeners<br><em>in this server.</em></h2><div class="server-users-list">${usersRows || `<p class="story-small">Listener IDs weren’t recorded for these plays.</p>`}</div></div><div class="server-user-orbit"></div>`);
     }
+    if (state.user && !state.server) {
+      const topServers = summarizeServers(stats.rows).slice(0,5);
+      const serverRows = topServers.map((server,index) => `<div class="server-user-row anim-in anim-delay-${Math.min(index,4)}"><span class="server-user-rank">${String(index+1).padStart(2,"0")}</span>${server.iconUrl ? `<img src="${escapeHtml(server.iconUrl)}" alt="">` : `<i>${escapeHtml([...server.name][0]?.toUpperCase() || "♪")}</i>`}<span class="server-user-name">${escapeHtml(displayTitle(server.name,34))}<small>${server.plays.toLocaleString()} plays · ${server.uniqueTracks.toLocaleString()} tracks</small></span><b>${fmtMinutes(server.minutes,0)}m</b></div>`).join("");
+      push("personal-servers", "Top servers", topSong?.uri,
+        `<div class="story-content"><p class="story-copy anim-in">The communities in your soundtrack</p><h2 class="story-title anim-in anim-delay-1">Your top<br><em>servers.</em></h2><div class="server-users-list personal-servers-list">${serverRows || `<p class="story-small">Server details weren’t recorded for these plays.</p>`}</div></div><div class="server-user-orbit"></div>`);
+    }
     const replayTracks = [...stats.songs].sort((a,b) => b.plays - a.plays || b.minutes - a.minutes).slice(0,3);
     const replayArtists = [...stats.artists].sort((a,b) => b.plays - a.plays || b.minutes - a.minutes).slice(0,3);
-    push("repeat-intro", "On repeat", replayTracks[0]?.uri,
+    const firstReplayReveal = replayTracks[replayTracks.length - 1];
+    push("repeat-intro", "On repeat", firstReplayReveal?.uri,
       `<div class="repeat-loop"></div><div class="story-content"><p class="story-copy anim-in">The tracks and artists you returned to most</p><h2 class="story-title anim-in anim-delay-1">On<br><em>repeat.</em></h2><p class="story-copy anim-in anim-delay-2">Your top three loops, first the songs, then the artists.</p></div>`);
-    replayTracks.forEach((song,index) => push("repeat-track", `Most replayed song · ${index+1}`, song.uri,
-      `${trackArtwork(song) ? `<img class="repeat-artwork" src="${escapeHtml(trackArtwork(song))}" alt="">` : ""}<div class="repeat-loop"></div><div class="story-content"><p class="story-copy anim-in">Most replayed song · ${index+1} of 3</p><h2 class="story-title${titleSizeClass(song.title)} anim-in anim-delay-1" title="${escapeHtml(song.title)}">${escapeHtml(displayTitle(song.title,126))}</h2><p class="story-copy anim-in anim-delay-2">${escapeHtml(displayTitle(song.artist,80))}</p><div class="repeat-play-count anim-in anim-delay-3">${song.plays.toLocaleString()}<small> plays</small></div><p class="story-small anim-in anim-delay-4">${fmtMinutes(song.minutes,1)} minutes listened</p></div>`));
-    replayArtists.forEach((artist,index) => {
+    for (let rank = replayTracks.length; rank >= 1; rank--) {
+      const song = replayTracks[rank - 1], cover = trackArtwork(song);
+      if (rank === 1) {
+        push("repeat-track-hero", "Most replayed song · 1", song.uri,
+          `<div class="repeat-hero-glow"></div><div class="story-content repeat-hero-content"><p class="repeat-tease">Of all the songs you played,<br>one kept calling you back.</p><p class="repeat-hero-overline">YOUR MOST REPLAYED TRACK</p><div class="repeat-hero-feature">${cover ? `<div class="repeat-album-frame"><img src="${escapeHtml(cover)}" alt="Album cover for ${escapeHtml(song.title)}"></div>` : `<div class="repeat-album-frame repeat-album-placeholder" aria-hidden="true">♫</div>`}<div class="repeat-hero-text"><h2 class="repeat-hero-title${titleSizeClass(song.title,46)}" title="${escapeHtml(song.title)}">${escapeHtml(displayTitle(song.title,150))}</h2><p class="repeat-hero-artist">${escapeHtml(song.artist)}</p></div><div class="repeat-hero-stats"><div><b>${song.plays.toLocaleString()}</b><span>plays</span></div><div><b>${fmtMinutes(song.minutes,1)}</b><span>minutes listened</span></div></div></div></div>`);
+      } else {
+        push("repeat-track", `Most replayed song · ${rank}`, song.uri,
+          `${cover ? `<img class="repeat-artwork" src="${escapeHtml(cover)}" alt="">` : ""}<div class="repeat-loop"></div><div class="story-content"><p class="story-copy anim-in">Most replayed song · ${rank} of 3</p><h2 class="story-title${titleSizeClass(song.title)} anim-in anim-delay-1" title="${escapeHtml(song.title)}">${escapeHtml(displayTitle(song.title,126))}</h2><p class="story-copy anim-in anim-delay-2">${escapeHtml(displayTitle(song.artist,80))}</p><div class="repeat-play-count anim-in anim-delay-3">${song.plays.toLocaleString()}<small> plays</small></div><p class="story-small anim-in anim-delay-4">${fmtMinutes(song.minutes,1)} minutes listened</p></div>`);
+      }
+    }
+    for (let rank = replayArtists.length; rank >= 1; rank--) {
+      const artist = replayArtists[rank - 1];
       const track = artistTrack(artist);
-      push("repeat-artist", `Most replayed artist · ${index+1}`, track?.uri,
-        `${artist.imageUrl || trackArtwork(track) ? `<img class="repeat-artwork" src="${escapeHtml(artist.imageUrl || trackArtwork(track))}" alt="">` : ""}<div class="repeat-loop"></div><div class="story-content"><p class="story-copy anim-in">Most replayed artist · ${index+1} of 3</p><h2 class="story-title${titleSizeClass(artist.name)} anim-in anim-delay-1" title="${escapeHtml(artist.name)}">${escapeHtml(displayTitle(artist.name,126))}</h2><div class="repeat-play-count anim-in anim-delay-2">${artist.plays.toLocaleString()}<small> plays</small></div><p class="story-small anim-in anim-delay-3">${fmtMinutes(artist.minutes,1)} minutes · top track: <strong>${escapeHtml(displayTitle(track?.title || "—",80))}</strong></p></div>`);
-    });
+      push("repeat-artist", `Most replayed artist · ${rank}`, track?.uri,
+        `${artist.imageUrl || trackArtwork(track) ? `<img class="repeat-artwork" src="${escapeHtml(artist.imageUrl || trackArtwork(track))}" alt="">` : ""}<div class="repeat-loop"></div><div class="story-content"><p class="story-copy anim-in">Most replayed artist · ${rank} of 3</p><h2 class="story-title${titleSizeClass(artist.name)} anim-in anim-delay-1" title="${escapeHtml(artist.name)}">${escapeHtml(displayTitle(artist.name,126))}</h2><div class="repeat-play-count anim-in anim-delay-2">${artist.plays.toLocaleString()}<small> plays</small></div><p class="story-small anim-in anim-delay-3">${fmtMinutes(artist.minutes,1)} minutes · top track: <strong>${escapeHtml(displayTitle(track?.title || "—",80))}</strong></p></div>`);
+    }
     const monthRows = [...stats.months.entries()].sort((a,b) => a[0].localeCompare(b[0])).slice(state.period === "all" ? -12 : 0).map(([month,data]) => {
       const artist = topArtistForMonth(data);
       return `<div class="month-story-row"><small>${escapeHtml(monthLabel(month).toUpperCase())}</small><i></i><b>${escapeHtml(artist?.name || "—")}</b></div>`;
@@ -1280,6 +1317,10 @@
       target.style.setProperty("transform", "scale(1.06) rotate(10deg)", "important");
     }
     if (source.matches?.(".song-reveal-disc")) {
+      target.style.setProperty("opacity", "1", "important");
+      target.style.setProperty("transform", "none", "important");
+    }
+    if (source.matches?.(".repeat-tease, .repeat-hero-overline, .repeat-hero-feature, .repeat-hero-stats")) {
       target.style.setProperty("opacity", "1", "important");
       target.style.setProperty("transform", "none", "important");
     }
