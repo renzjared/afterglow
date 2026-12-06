@@ -14,7 +14,7 @@
     userAvatar: params.get("userAvatar") || params.get("avatar") || "",
     requestedPeriod: params.get("period") || "", period: "all", loaded: false,
     invalidRows: 0, knownDurationCount: 0, lastStats: null, stories: [], currentStory: 0, viewerOpen: false,
-    soundtrackEnabled: false, soundtrackMuted: false, lastSoundtrackUri: "", youtubePlayer: null,
+    soundtrackEnabled: false, soundtrackMuted: false, lastSoundtrackUri: "", soundtrackStartTimer: null, youtubePlayer: null,
     youtubePlayerReady: false, youtubePlayerLoading: false, youtubeRequest: null, serverMetadata: {}, userMetadata: {},
     trackGenreMetadata: new Map(), soundcloudWidget: null
   };
@@ -37,11 +37,19 @@
       }
     } catch { /* The optional cache file may not exist. */ }
   })();
-  const monthFormatter = new Intl.DateTimeFormat(undefined, { month: "short", year: "numeric" });
-  const dateFormatter = new Intl.DateTimeFormat(undefined, { year: "numeric", month: "short", day: "numeric" });
+  const monthFormatter = new Intl.DateTimeFormat(undefined, { month: "short" });
+  const dateFormatter = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" });
 
   function escapeHtml(value) {
     return String(value ?? "").replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch]);
+  }
+  function typewriterMarkup(value) {
+    const text = String(value ?? "");
+    let index = 0;
+    const letters = [...text].map(char => char === "\n" ? "<br>"
+      : `<span class="repeat-tease-letter" style="--letter-index:${index++}">${char === " " ? "&nbsp;" : escapeHtml(char)}</span>`).join("");
+    const ellipsisDelay = (0.28 + index * 0.052).toFixed(2);
+    return `<span class="repeat-tease-copy" aria-label="${escapeHtml(text.replace(/\n/g," "))}"><span aria-hidden="true">${letters}</span><span class="repeat-ellipsis" style="--ellipsis-start:${ellipsisDelay}s" aria-hidden="true"><i>.</i><i>.</i><i>.</i></span></span>`;
   }
   function clean(value) { return String(value ?? "").trim(); }
   function normalizeArtistName(value) {
@@ -501,8 +509,9 @@
       `<div class="song-reveal-disc"></div><div class="story-content"><p class="story-copy anim-in">Your top five songs</p><h2 class="story-title anim-in anim-delay-1">Five tracks.<br><em>One soundtrack.</em></h2><p class="story-copy anim-in anim-delay-2">Ranked by minutes listened. Let’s count them down.</p></div>`);
     for (let rank = Math.min(5, revealSongs.length); rank >= 1; rank--) {
       const song = revealSongs[rank - 1], peak = peakSongDay(song), cover = trackArtwork(song);
+      const minutesLeader = rank === 1;
       push("song-reveal", song.title, song.uri,
-        `<div class="song-reveal-disc"></div>${cover ? `<img class="track-cover anim-in" src="${escapeHtml(cover)}" alt="Track cover">` : ""}<div class="song-reveal-rank anim-in">NO. ${String(rank).padStart(2,"0")}</div><div class="story-content"><h2 class="story-title${titleSizeClass(song.title)} anim-in anim-delay-1" title="${escapeHtml(song.title)}">${escapeHtml(displayTitle(song.title,126))}</h2><p class="story-copy anim-in anim-delay-2">${escapeHtml(displayTitle(song.artist,58))}</p><div class="song-reveal-stat anim-in anim-delay-3">${fmtMinutes(song.minutes,1)} <small>minutes</small></div><div class="song-details anim-in anim-delay-4"><div class="song-detail"><b>${song.plays.toLocaleString()}</b>plays</div><div class="song-detail"><b>${escapeHtml(song.first ? fmtDate(song.first) : "—")}</b>first played</div><div class="song-detail"><b>${escapeHtml(peak ? fmtDate(peak.date) : "—")}</b>peak day${peak ? ` · ${peak.count}×` : ""}</div></div></div>`, rank);
+        `<div class="song-reveal-disc"></div>${cover ? `<img class="track-cover ${minutesLeader ? "minutes-song-cover" : ""} anim-in" src="${escapeHtml(cover)}" alt="Track cover">` : ""}${minutesLeader ? "" : `<div class="song-reveal-rank anim-in">NO. ${String(rank).padStart(2,"0")}</div>`}<div class="story-content ${minutesLeader ? "minutes-song-content" : ""}">${minutesLeader ? `<p class="minutes-song-kicker anim-in">YOUR LONGEST LISTEN</p>` : ""}<h2 class="story-title${titleSizeClass(song.title)} anim-in anim-delay-1" title="${escapeHtml(song.title)}">${escapeHtml(displayTitle(song.title,126))}</h2><p class="story-copy anim-in anim-delay-2">${escapeHtml(displayTitle(song.artist,58))}</p><div class="song-reveal-stat anim-in anim-delay-3">${fmtMinutes(song.minutes,1)} <small>minutes</small></div><div class="song-details anim-in anim-delay-4"><div class="song-detail"><b>${song.plays.toLocaleString()}</b>plays</div><div class="song-detail"><b>${escapeHtml(song.first ? fmtDate(song.first) : "—")}</b>first played</div><div class="song-detail"><b>${escapeHtml(peak ? fmtDate(peak.date) : "—")}</b>peak day${peak ? ` · ${peak.count}×` : ""}</div></div></div>`, rank);
     }
     const songRows = stats.songs.slice(0,15).map((song,index) => `<div class="story-rank-row anim-in"><b>${String(index+1).padStart(2,"0")}</b><span title="${escapeHtml(song.title)}">${escapeHtml(displayTitle(song.title,66))}<br><small>${escapeHtml(song.artist)}</small></span><small>${song.plays}×</small></div>`).join("");
     // This list gets its own soundtrack when a sixth track exists. With five
@@ -519,8 +528,12 @@
       const peakMonth = artist.peakMonth ? monthLabel(artist.peakMonth[0]) : "—";
       const photo = artist.imageUrl || "";
       const fallbackPhoto = trackArtwork(track);
+      const minutesLeader = rank === 1;
+      const minutesTracks = [...(artist.tracks?.values?.() || [])]
+        .sort((a,b) => b.minutes - a.minutes || b.plays - a.plays || a.title.localeCompare(b.title)).slice(0,3);
+      const minutesTrackRows = minutesTracks.map((song,index) => `<div class="artist-minute-track"><span>${String(index + 1).padStart(2,"0")}</span><b title="${escapeHtml(song.title)}">${escapeHtml(displayTitle(song.title,52))}</b><small>${fmtMinutes(song.minutes,1)}m</small></div>`).join("");
       push("artist", artist.name, track?.uri,
-        `<img class="artist-portrait" ${photo ? `src="${escapeHtml(photo)}"` : ""} data-artist-name="${escapeHtml(artist.name)}" data-fallback-url="${escapeHtml(fallbackPhoto)}" alt="Portrait of ${escapeHtml(artist.name)}"><div class="artist-portrait-fallback">${escapeHtml([...artist.name][0]?.toUpperCase() || "♫")}</div><div class="artist-reveal-ring"></div><div class="artist-reveal-rank anim-in">NO. ${String(rank).padStart(2,"0")}</div><div class="story-content"><h2 class="story-title${titleSizeClass(artist.name)} anim-in anim-delay-1">${escapeHtml(displayTitle(artist.name,126))}</h2><p class="artist-minutes-big anim-in anim-delay-2">${fmtMinutes(artist.minutes,1)} MINUTES</p><div class="artist-facts anim-in anim-delay-3"><div>Top track<b>${escapeHtml(displayTitle(track?.title || "—",58))}</b></div><div>First stream<b>${escapeHtml(fmtDate(artist.first))}</b></div><div>Peak month<b>${escapeHtml(peakMonth)}</b></div><div>Longest streak<b>${artist.streak} day${artist.streak === 1 ? "" : "s"}</b></div></div></div>`, rank);
+        `<img class="artist-portrait ${minutesLeader ? "artist-minutes-portrait" : ""}" ${photo ? `src="${escapeHtml(photo)}"` : ""} data-artist-name="${escapeHtml(artist.name)}" data-fallback-url="${escapeHtml(fallbackPhoto)}" alt="Portrait of ${escapeHtml(artist.name)}"><div class="artist-portrait-fallback">${escapeHtml([...artist.name][0]?.toUpperCase() || "♫")}</div><div class="artist-reveal-ring"></div>${minutesLeader ? "" : `<div class="artist-reveal-rank anim-in">NO. ${String(rank).padStart(2,"0")}</div>`}<div class="story-content ${minutesLeader ? "artist-minutes-content" : ""}">${minutesLeader ? `<p class="artist-minutes-kicker anim-in">THE ARTIST YOU SPENT THE MOST TIME WITH</p>` : ""}<h2 class="story-title${titleSizeClass(artist.name)} anim-in anim-delay-1">${escapeHtml(displayTitle(artist.name,126))}</h2><p class="artist-minutes-big anim-in anim-delay-2">${fmtMinutes(artist.minutes,1)} MINUTES</p>${minutesLeader ? `<div class="artist-minute-tracks anim-in anim-delay-3">${minutesTrackRows || `<span class="story-small">No track details available.</span>`}</div><div class="artist-minute-facts anim-in anim-delay-4"><span>First stream<b>${escapeHtml(fmtDate(artist.first))}</b></span><span>Peak month<b>${escapeHtml(peakMonth)}</b></span><span>Streak<b>${artist.streak} day${artist.streak === 1 ? "" : "s"}</b></span></div>` : `<div class="artist-facts anim-in anim-delay-3"><div>Top track<b>${escapeHtml(displayTitle(track?.title || "—",58))}</b></div><div>First stream<b>${escapeHtml(fmtDate(artist.first))}</b></div><div>Peak month<b>${escapeHtml(peakMonth)}</b></div><div>Longest streak<b>${artist.streak} day${artist.streak === 1 ? "" : "s"}</b></div></div>`}</div>`, rank);
     }
     const artistRows = stats.artists.slice(0,15).map((artist,index) => `<div class="story-rank-row anim-in"><b>${String(index+1).padStart(2,"0")}</b><span>${escapeHtml(displayTitle(artist.name,48))}</span><small>${fmtMinutes(artist.minutes,0)}m</small></div>`).join("");
     push("artist-list", "Top artists · 1–15", topArtists[0] ? artistTrack(topArtists[0])?.uri : topSong?.uri,
@@ -546,7 +559,7 @@
       const song = replayTracks[rank - 1], cover = trackArtwork(song);
       if (rank === 1) {
         push("repeat-track-hero", "Most replayed song · 1", song.uri,
-          `<div class="repeat-hero-glow"></div><div class="story-content repeat-hero-content"><p class="repeat-tease">Of all the songs you played,<br>one kept calling you back.</p><p class="repeat-hero-overline">YOUR MOST REPLAYED TRACK</p><div class="repeat-hero-feature">${cover ? `<div class="repeat-album-frame"><img src="${escapeHtml(cover)}" alt="Album cover for ${escapeHtml(song.title)}"></div>` : `<div class="repeat-album-frame repeat-album-placeholder" aria-hidden="true">♫</div>`}<div class="repeat-hero-text"><h2 class="repeat-hero-title${titleSizeClass(song.title,46)}" title="${escapeHtml(song.title)}">${escapeHtml(displayTitle(song.title,150))}</h2><p class="repeat-hero-artist">${escapeHtml(song.artist)}</p></div><div class="repeat-hero-stats"><div><b>${song.plays.toLocaleString()}</b><span>plays</span></div><div><b>${fmtMinutes(song.minutes,1)}</b><span>minutes listened</span></div></div></div></div>`);
+          `<div class="repeat-hero-glow"></div><div class="story-content repeat-hero-content"><p class="repeat-tease">${typewriterMarkup("Of all the songs you played,\none kept calling you back")}</p><p class="repeat-hero-overline">YOUR MOST REPLAYED TRACK</p><div class="repeat-hero-feature">${cover ? `<div class="repeat-album-frame"><img src="${escapeHtml(cover)}" alt="Album cover for ${escapeHtml(song.title)}"></div>` : `<div class="repeat-album-frame repeat-album-placeholder" aria-hidden="true">♫</div>`}<div class="repeat-hero-text"><h2 class="repeat-hero-title${titleSizeClass(song.title,46)}" title="${escapeHtml(song.title)}">${escapeHtml(displayTitle(song.title,150))}</h2><p class="repeat-hero-artist">${escapeHtml(song.artist)}</p></div><div class="repeat-hero-stats"><div class="repeat-stat-primary"><b>${song.plays.toLocaleString()}</b><span>plays</span></div><div class="repeat-stat-secondary"><b>${fmtMinutes(song.minutes,1)}</b><span>minutes</span></div></div></div></div>`);
       } else {
         push("repeat-track", `Most replayed song · ${rank}`, song.uri,
           `${cover ? `<img class="repeat-artwork" src="${escapeHtml(cover)}" alt="">` : ""}<div class="repeat-loop"></div><div class="story-content"><p class="story-copy anim-in">Most replayed song · ${rank} of 3</p><h2 class="story-title${titleSizeClass(song.title)} anim-in anim-delay-1" title="${escapeHtml(song.title)}">${escapeHtml(displayTitle(song.title,126))}</h2><p class="story-copy anim-in anim-delay-2">${escapeHtml(displayTitle(song.artist,80))}</p><div class="repeat-play-count anim-in anim-delay-3">${song.plays.toLocaleString()}<small> plays</small></div><p class="story-small anim-in anim-delay-4">${fmtMinutes(song.minutes,1)} minutes listened</p></div>`);
@@ -555,8 +568,16 @@
     for (let rank = replayArtists.length; rank >= 1; rank--) {
       const artist = replayArtists[rank - 1];
       const track = artistTrack(artist);
-      push("repeat-artist", `Most replayed artist · ${rank}`, track?.uri,
-        `${artist.imageUrl || trackArtwork(track) ? `<img class="repeat-artwork" src="${escapeHtml(artist.imageUrl || trackArtwork(track))}" alt="">` : ""}<div class="repeat-loop"></div><div class="story-content"><p class="story-copy anim-in">Most replayed artist · ${rank} of 3</p><h2 class="story-title${titleSizeClass(artist.name)} anim-in anim-delay-1" title="${escapeHtml(artist.name)}">${escapeHtml(displayTitle(artist.name,126))}</h2><div class="repeat-play-count anim-in anim-delay-2">${artist.plays.toLocaleString()}<small> plays</small></div><p class="story-small anim-in anim-delay-3">${fmtMinutes(artist.minutes,1)} minutes · top track: <strong>${escapeHtml(displayTitle(track?.title || "—",80))}</strong></p></div>`);
+      if (rank === 1) {
+        const artistTracks = [...(artist.tracks?.values?.() || [])].sort((a,b) => b.plays - a.plays || b.minutes - a.minutes || a.title.localeCompare(b.title)).slice(0,3);
+        const portrait = artist.imageUrl || trackArtwork(track);
+        const artistTrackRows = artistTracks.map((song,index) => `<div class="artist-repeat-track-row"><span>${String(index + 1).padStart(2,"0")}</span><b title="${escapeHtml(song.title)}">${escapeHtml(displayTitle(song.title,56))}</b><small>${song.plays.toLocaleString()}×</small></div>`).join("");
+        push("repeat-artist-hero", "Most replayed artist · 1", artistTracks[0]?.uri || track?.uri,
+          `<div class="repeat-hero-glow"></div><div class="story-content repeat-hero-content artist-repeat-hero-content"><p class="repeat-tease">${typewriterMarkup("Among the artists you listen to,\none keeps finding its way back")}</p><p class="repeat-hero-overline">YOUR MOST REPLAYED ARTIST</p><div class="artist-repeat-feature"><div class="artist-repeat-portrait">${portrait ? `<img src="${escapeHtml(portrait)}" alt="Portrait of ${escapeHtml(artist.name)}">` : `<span>${escapeHtml([...artist.name][0]?.toUpperCase() || "♫")}</span>`}</div><div class="artist-repeat-heading"><h2 class="artist-repeat-title${titleSizeClass(artist.name,44)}">${escapeHtml(displayTitle(artist.name,110))}</h2></div><div class="repeat-hero-stats artist-repeat-stats"><div class="repeat-stat-primary"><b>${artist.plays.toLocaleString()}</b><span>plays</span></div><div class="repeat-stat-secondary"><b>${fmtMinutes(artist.minutes,1)}</b><span>minutes</span></div></div><div class="artist-repeat-track-list">${artistTrackRows || `<p class="story-small">No track details available.</p>`}</div></div></div>`);
+      } else {
+        push("repeat-artist", `Most replayed artist · ${rank}`, track?.uri,
+          `${artist.imageUrl || trackArtwork(track) ? `<img class="repeat-artwork" src="${escapeHtml(artist.imageUrl || trackArtwork(track))}" alt="">` : ""}<div class="repeat-loop"></div><div class="story-content"><p class="story-copy anim-in">Most replayed artist · ${rank} of 3</p><h2 class="story-title${titleSizeClass(artist.name)} anim-in anim-delay-1" title="${escapeHtml(artist.name)}">${escapeHtml(displayTitle(artist.name,126))}</h2><div class="repeat-play-count anim-in anim-delay-2">${artist.plays.toLocaleString()}<small> plays</small></div><p class="story-small anim-in anim-delay-3">${fmtMinutes(artist.minutes,1)} minutes · top track: <strong>${escapeHtml(displayTitle(track?.title || "—",80))}</strong></p></div>`);
+      }
     }
     const monthRows = [...stats.months.entries()].sort((a,b) => a[0].localeCompare(b[0])).slice(state.period === "all" ? -12 : 0).map(([month,data]) => {
       const artist = topArtistForMonth(data);
@@ -612,7 +633,6 @@
     el("story-current").textContent = String(state.currentStory+1).padStart(2,"0");
     el("story-total").textContent = ` / ${String(stories.length).padStart(2,"0")}`;
     el("story-progress").innerHTML = stories.map((_,index) => `<div class="progress-segment ${index < state.currentStory ? "done" : ""}"><span></span></div>`).join("");
-    el("story-caption").textContent = stories[state.currentStory]?.title || "Your listening story";
     requestAnimationFrame(() => {
       const active = el("story-track").children[state.currentStory];
       active?.scrollIntoView({ behavior: "auto", block: "nearest", inline: "center" });
@@ -621,7 +641,7 @@
       loadStoryPortraits();
       loadIdentityImages();
     });
-    if (state.soundtrackEnabled) playCurrentStoryTrack();
+    if (state.soundtrackEnabled) requestCurrentStoryTrack();
   }
   function trackArtwork(track) {
     if (track?.artwork) return track.artwork;
@@ -647,7 +667,6 @@
         segment.firstElementChild.style.width = i === target ? "100%" : "";
       });
       el("story-current").textContent = String(target+1).padStart(2,"0");
-      el("story-caption").textContent = state.stories[target]?.title || "Your listening story";
       if (changed) animateCurrentStory();
     };
     if (changed && state.viewerOpen && document.startViewTransition) {
@@ -659,7 +678,7 @@
     // activation and cause YouTube autoplay to be blocked.
     if (changed && state.soundtrackEnabled) {
       state.currentStory = target;
-      playCurrentStoryTrack();
+      requestCurrentStoryTrack();
     }
   }
   function animateCurrentStory() {
@@ -825,12 +844,37 @@
     });
   }
   function stopStoryTrack() {
+    clearTimeout(state.soundtrackStartTimer);
+    state.soundtrackStartTimer = null;
     destroyYouTubePlayer();
     el("sound-player").innerHTML = "";
     el("sound-dock").hidden = true;
     el("sound-dock").classList.remove("sound-youtube");
     state.lastSoundtrackUri = "";
     state.soundcloudWidget = null;
+  }
+  function requestCurrentStoryTrack() {
+    clearTimeout(state.soundtrackStartTimer);
+    state.soundtrackStartTimer = null;
+    const story = state.stories[state.currentStory];
+    const delayedReveal = story && (story.kind === "repeat-track-hero" || story.kind === "repeat-artist-hero"
+      || (story.rank === 1 && (story.kind === "song-reveal" || story.kind === "artist")));
+    if (!delayedReveal) {
+      playCurrentStoryTrack();
+      return;
+    }
+    // Let the special reveal land before switching to its soundtrack. Keep the
+    // prior track paused in the meantime, including when both slides use the
+    // same URI, then force the target track to start after the art/title reveal.
+    try { state.youtubePlayer?.pauseVideo(); } catch { /* Player may be between slides. */ }
+    try { state.soundcloudWidget?.pause(); } catch { /* SoundCloud may not be ready. */ }
+    el("sound-player").querySelector("audio")?.pause();
+    state.lastSoundtrackUri = "";
+    const target = state.currentStory;
+    state.soundtrackStartTimer = setTimeout(() => {
+      state.soundtrackStartTimer = null;
+      if (state.soundtrackEnabled && state.currentStory === target) playCurrentStoryTrack(true);
+    }, 4700);
   }
   let soundcloudApiPromise;
   function ensureSoundcloudApi() {
@@ -949,7 +993,10 @@
     el("number-one").innerHTML = `<div><div class="card-kicker">THE MOST RETURNED TO <span>·</span> #01</div><h2>${escapeHtml(top.title)}</h2><div class="song-artist">${escapeHtml(top.artist)}</div></div><div class="song-metrics"><span><b>${top.plays.toLocaleString()}</b>PLAYS</span><span><b>${fmtMinutes(top.minutes, 1)}</b>MINUTES</span><span><b>${escapeHtml(fmtDate(top.first))}</b>FIRST PLAY</span><span><b>${escapeHtml(peak ? fmtDate(peak.date) : "—")}</b>PEAK DAY${peak ? ` · ${peak.count} PLAYS` : ""}</span></div>`;
     el("song-list").innerHTML = stats.songs.slice(0, 5).map((song, index) => `<li class="rank-item"><span class="rank-num">${String(index + 1).padStart(2,"0")}</span><div><div class="rank-title">${escapeHtml(song.title)}</div><div class="rank-artist">${escapeHtml(song.artist)}</div></div><span class="rank-count">${song.plays} PLAYS</span></li>`).join("");
   }
-  function artistTrack(artist) { return [...artist.tracks.values()].sort((a,b) => b.plays - a.plays || b.minutes - a.minutes)[0]; }
+  function artistTrack(artist) {
+    if (!(artist?.tracks instanceof Map)) return null;
+    return [...artist.tracks.values()].sort((a,b) => b.plays - a.plays || b.minutes - a.minutes)[0] || null;
+  }
   function artistPhotoUrl(artist) {
     if (artist.imageUrl) return artist.imageUrl;
     if (artist.artwork) return artist.artwork;
@@ -1065,6 +1112,7 @@
       "artist-list": ["#def4f8", "#86c6d5", "#08152f"], "server-listeners": ["#0c2a47", "#245e91", "#f0fbff"],
       "repeat-intro": ["#163c6a", "#387ca0", "#f0fbff"],
       "repeat-track": ["#173c6d", "#277ea0", "#f0fbff"], "repeat-artist": ["#123c58", "#4aaac0", "#f2fbff"],
+      "repeat-track-hero": ["#07152e", "#103e69", "#f1fbff"], "repeat-artist-hero": ["#09152e", "#123e59", "#f1fbff"],
       "artist-intro": ["#0d2854", "#2386a6", "#eafaff"],
       artist: ["#0a1c3b", "#1d6583", "#f0fbff"], months: ["#dff5fa", "#80b8d2", "#08152f"],
       day: ["#c9f0f6", "#49bad0", "#08152f"], genres: ["#12425f", "#2b7e9e", "#f0fbff"],
@@ -1173,6 +1221,33 @@
     } else if (kind === "repeat-intro") {
       bits.push(svgWrapped(70,420,"The tracks and artists you returned to most.",23,53,ink,1.05,900));
       bits.push(svgText(75,700,"YOUR TOP THREE LOOPS",18,ink,700));
+    } else if (kind === "repeat-track-hero" || kind === "repeat-artist-hero") {
+      const isArtist = kind === "repeat-artist-hero";
+      const item = isArtist
+        ? [...stats.artists].sort((a,b) => b.plays - a.plays || b.minutes - a.minutes)[0]
+        : [...stats.songs].sort((a,b) => b.plays - a.plays || b.minutes - a.minutes)[0];
+      const title = isArtist ? item?.name || "Artist" : item?.title || "Track";
+      bits.push(svgWrapped(70,300,isArtist ? "Among the artists you listen to, one keeps finding its way back." : "Of all the songs you played, one kept calling you back.",30,34,"#d9f8ff",1.15,600));
+      if (photoDataUri) bits.push(`<image href="${photoDataUri}" x="300" y="490" width="300" height="300" preserveAspectRatio="xMidYMid slice" clip-path="circle(150px at 450px 640px)"/>`);
+      else bits.push(`<circle cx="450" cy="640" r="150" fill="#ffffff14" stroke="#9beefa" stroke-opacity=".6" stroke-width="3"/>`);
+      bits.push(svgText(450,870,isArtist ? "YOUR MOST REPLAYED ARTIST" : "YOUR MOST REPLAYED TRACK",16,"#9beefa",700,"middle","Arial, sans-serif"));
+      bits.push(svgWrapped(100,950,title,36,47,"#f1fbff",1.05,900));
+      if (!isArtist) bits.push(svgWrapped(100,1040,item?.artist || "",45,24,"#9beefa",1.1,600));
+      const metricY = isArtist ? 1070 : 1110;
+      bits.push(svgText(260,metricY,`${item?.plays || 0}`,58,"#a1f2fb",900,"middle"));
+      bits.push(svgText(260,metricY+31,"TIMES RETURNED",13,"#d5f6fb",700,"middle","Arial, sans-serif"));
+      bits.push(svgText(635,metricY,`${fmtMinutes(item?.minutes || 0,1)}`,39,"#d5f6fb",700,"middle"));
+      bits.push(svgText(635,metricY+31,"MINUTES LISTENED",13,"#d5f6fb",700,"middle","Arial, sans-serif"));
+      if (isArtist) {
+        const songs = [...(item?.tracks?.values?.() || [])].sort((a,b) => b.plays - a.plays || b.minutes - a.minutes).slice(0,3);
+        songs.forEach((song,i) => {
+          const yy = 1230 + i*58;
+          bits.push(svgText(100,yy,String(i+1).padStart(2,"0"),20,"#8cecf6",700));
+          bits.push(svgText(155,yy,shorten(song.title,52),17,"#f1fbff",600));
+          bits.push(svgText(800,yy,`${song.plays}×`,16,"#b8d9e1",600,"end"));
+          addRule(yy+18,"#c1f4ff");
+        });
+      }
     } else if (kind === "repeat-track" || kind === "repeat-artist") {
       const rank = Number(story.title.match(/(\d+)$/)?.[1] || 1);
       const item = kind === "repeat-track"
@@ -1320,9 +1395,18 @@
       target.style.setProperty("opacity", "1", "important");
       target.style.setProperty("transform", "none", "important");
     }
+    if (source.matches?.(".minutes-song-cover, .artist-minutes-portrait")) {
+      target.style.setProperty("opacity", "1", "important");
+      target.style.setProperty("transform", "none", "important");
+      target.style.setProperty("filter", "none", "important");
+    }
     if (source.matches?.(".repeat-tease, .repeat-hero-overline, .repeat-hero-feature, .repeat-hero-stats")) {
       target.style.setProperty("opacity", "1", "important");
       target.style.setProperty("transform", "none", "important");
+    }
+    if (source.matches?.(".repeat-tease-letter, .repeat-ellipsis i")) {
+      target.style.setProperty("opacity", "1", "important");
+      target.style.setProperty("animation", "none", "important");
     }
   }
   function copyPseudoElement(source, pseudo) {
@@ -1780,7 +1864,7 @@
       state.soundtrackEnabled = true;
       el("fullscreen-toggle").setAttribute("aria-pressed","true");
       el("fullscreen-toggle").innerHTML = `<span class="sound-icon" aria-hidden="true">${audioIcon(state.soundtrackMuted)}</span> Exit viewer`;
-      if (shouldStart) playCurrentStoryTrack(true);
+      if (shouldStart) requestCurrentStoryTrack();
       if (dashboard.requestFullscreen && !document.fullscreenElement)
         dashboard.requestFullscreen().catch(() => {});
     } else {

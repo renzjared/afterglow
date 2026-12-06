@@ -40,7 +40,7 @@
       <h1>Your listening,<br><em>in full color.</em></h1>
     </section>
 
-    <p class="scope-line" id="scope-line">Loading your listening story…</p>
+    <p class="scope-line sr-only" id="scope-line" aria-live="polite"></p>
     <p class="shared-view-note" id="shared-view-note" hidden></p>
 
     <section class="story-launch" id="story-launch" hidden aria-label="Open listening story">
@@ -65,7 +65,6 @@
         </div>
         <button class="story-arrow story-next" id="story-next" type="button" aria-label="Next story">›</button>
       </div>
-      <div class="story-hint"><span>SWIPE OR USE THE ARROWS</span><span id="story-caption">Your listening story</span></div>
       <div class="sound-dock" id="sound-dock" hidden>
         <div class="sound-status" id="sound-status" aria-live="polite">Soundtrack ready</div>
         <div id="sound-player"></div>
